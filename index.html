@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kodra: agent workspace</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="1" y="1" width="26" height="26" rx="6" fill="#9a3f0a"/>
+          <path d="M11 8 L6 14 L11 20 M17 8 L22 14 L17 20 M15.5 7 L12.5 21" stroke="#f6f2e9" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="wordmark">Kodra</span>
+      </div>
+      <button id="newSession" class="btn primary block" type="button">New session</button>
+      <div class="label">Sessions</div>
+      <ul id="sessionList" class="list"></ul>
+      <button id="settingsBtn" class="btn ghost block" type="button">Settings</button>
+    </aside>
+
+    <main class="workspace">
+      <section class="panel files">
+        <div class="panel-head">
+          <span class="label">Files</span>
+          <button id="openFolder" class="btn small-btn" type="button">Open folder</button>
+          <input id="folderInput" type="file" webkitdirectory multiple hidden>
+        </div>
+        <div class="search"><input id="find" type="search" placeholder="Find in files" aria-label="Find in files"></div>
+        <div id="fileCount" class="muted small pad"></div>
+        <ul id="fileTree" class="tree"></ul>
+      </section>
+
+      <section class="panel editor">
+        <div class="panel-head"><span id="fileName" class="mono">Select a file</span></div>
+        <textarea id="editor" class="mono" spellcheck="false" disabled aria-label="File content"></textarea>
+      </section>
+
+      <section class="panel agent">
+        <div class="panel-head">
+          <span class="label">Agent</span>
+          <div class="head-picks">
+            <select id="mode" aria-label="Mode">
+              <option value="plan">Plan</option>
+              <option value="ask">Ask</option>
+              <option value="auto">Auto</option>
+            </select>
+            <select id="modelPick" aria-label="Model">
+              <option value="claude-sonnet-5">claude-sonnet-5</option>
+              <option value="claude-haiku-5-5">claude-haiku-5-5</option>
+            </select>
+          </div>
+        </div>
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="composer" class="composer">
+          <textarea id="prompt" rows="3" placeholder="Describe a change, or ask a question" aria-label="Task"></textarea>
+          <div class="row">
+            <span id="status" class="muted small"></span>
+            <button id="stopBtn" class="btn ghost" type="button" disabled>Stop</button>
+            <button id="sendBtn" class="btn primary" type="submit">Send</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog" class="dialog-body">
+      <h2>Settings</h2>
+      <p class="muted small">Your key stays in this browser. Requests go straight to the model provider. There is no account, no payment and no server of ours in between.</p>
+      <label>API key (Anthropic)
+        <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+      </label>
+      <p class="muted small">Without a key the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
+      <div class="row end">
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button id="saveSettings" value="ok" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

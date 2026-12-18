@@ -1,0 +1,128 @@
+/* Values match design/tokens.json. Change them there, then mirror here. */
+:root {
+  --bg: #f6f2e9;
+  --surface: #ebe4d4;
+  --border: #d6cbb4;
+  --border-input: #7d7262;
+  --text: #1d1a16;
+  --text-muted: #5e5446;
+  --accent: #9a3f0a;
+  --on-accent: #ffffff;
+  --danger: #a8231b;
+  --success: #2b6a3b;
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 14px;
+  --shadow: 0 1px 0 rgba(29, 26, 22, .08);
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text); font: 400 14px/20px var(--font);
+  background-image: linear-gradient(rgba(29, 26, 22, .025) 1px, transparent 1px);
+  background-size: 100% 24px;
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 13px; }
+.muted { color: var(--text-muted); }
+.small { font-size: 12px; line-height: 16px; }
+.pad { padding: 0 12px 6px; }
+.label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; }
+
+/* layout */
+.app { display: grid; grid-template-columns: 230px 1fr; height: 100vh; }
+.sidebar { background: var(--surface); border-right: 1px solid var(--border); padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.wordmark { font-family: var(--serif); font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.workspace { display: grid; grid-template-columns: 210px 1fr 370px; min-height: 0; }
+.panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); min-height: 52px; }
+.head-picks { display: flex; gap: 6px; }
+.list, .tree { list-style: none; margin: 0; padding: 0; overflow: auto; min-height: 0; }
+.list { flex: 1; }
+.tree { padding: 6px; flex: 1; }
+.search { padding: 10px 12px 4px; }
+.search input { width: 100%; font: inherit; padding: 6px 10px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+
+.list button, .tree button {
+  width: 100%; text-align: left; background: none; border: 0; color: var(--text);
+  padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; font: inherit;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.list button:hover, .tree button:hover { background: var(--border); }
+.list button[aria-current="true"], .tree button[aria-current="true"] { background: var(--text); color: var(--bg); }
+.tree .mono { font-size: 12px; }
+
+/* editor */
+.editor textarea {
+  flex: 1; width: 100%; min-height: 0; border: 0; resize: none; padding: 16px;
+  background: var(--bg); color: var(--text); white-space: pre; overflow: auto; line-height: 1.6;
+}
+.editor textarea:disabled { color: var(--text-muted); }
+
+/* agent */
+.agent { border-right: 0; background: var(--surface); }
+.agent select, .head-picks select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+.messages { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.composer { border-top: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.composer textarea { width: 100%; resize: vertical; font: inherit; padding: 10px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+.row { display: flex; align-items: center; gap: 8px; }
+.row.end { justify-content: flex-end; }
+.row .small { flex: 1; }
+
+.msg { padding: 10px 12px; border-radius: var(--radius); white-space: pre-wrap; word-break: break-word; }
+.msg.user { background: var(--text); color: var(--bg); align-self: flex-end; max-width: 88%; border-radius: var(--radius-lg) var(--radius-lg) 2px var(--radius-lg); }
+.msg.agent { background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent); align-self: stretch; }
+.msg.error { background: var(--bg); border: 1px solid var(--danger); color: var(--danger); }
+.msg.info { background: none; color: var(--text-muted); font-size: 12px; padding: 0; }
+
+.card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.card-title { font-family: var(--serif); font-weight: 700; font-size: 16px; }
+.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.steps li { display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--text-muted); flex: none; }
+.dot.running { background: var(--accent); border-color: var(--accent); }
+.dot.done { background: var(--success); border-color: var(--success); }
+.dot.failed { background: var(--danger); border-color: var(--danger); }
+.edit { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.edit-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+.edit-head .path { color: var(--text); font-weight: 600; }
+.tag { font-size: 11px; color: var(--success); border: 1px solid var(--success); border-radius: var(--radius-sm); padding: 0 6px; }
+.diff { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: auto; max-height: 240px; font-size: 12px; line-height: 16px; background: var(--bg); }
+.diff .line { white-space: pre; padding: 0 8px; }
+.diff .hunk { display: flex; align-items: center; gap: 6px; padding: 2px 8px; background: var(--surface); font-family: var(--font); font-size: 12px; font-weight: 600; border-top: 1px solid var(--border); }
+.diff .add { background: color-mix(in srgb, var(--success) 16%, transparent); }
+.diff .del { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.diff .same { color: var(--text-muted); }
+
+/* controls */
+.btn { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-input); background: var(--bg); color: var(--text); cursor: pointer; min-height: 36px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--danger); border-color: var(--danger); }
+.btn.small-btn { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.block { width: 100%; }
+
+dialog { border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: 0 12px 32px rgba(29, 26, 22, .18); padding: 0; max-width: 440px; width: calc(100% - 32px); color: var(--text); background: var(--bg); }
+dialog::backdrop { background: rgba(29, 26, 22, .4); }
+.dialog-body { padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.dialog-body h2 { margin: 0; font-family: var(--serif); font-size: 24px; }
+.dialog-body label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+.dialog-body input { font: inherit; font-weight: 400; padding: 8px; border: 1px solid var(--border-input); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); }
+
+/* phone and narrow screens: stack the panels */
+@media (max-width: 900px) {
+  .app { grid-template-columns: 1fr; height: auto; }
+  .sidebar { border-right: 0; border-bottom: 1px solid var(--border); }
+  .sidebar .list { max-height: 120px; }
+  .workspace { grid-template-columns: 1fr; }
+  .panel { border-right: 0; border-bottom: 1px solid var(--border); }
+  .files .tree { max-height: 180px; }
+  .editor textarea { min-height: 240px; }
+  .agent .messages { min-height: 320px; }
+}
