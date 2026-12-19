@@ -187,7 +187,7 @@ function renderSessions() {
     list.append(h("li", {}, h("button", {
       type: "button",
       "aria-current": s.id === currentId ? "true" : null,
-      onclick: () => { currentId = s.id; renderAll(); },
+      onclick: () => { currentId = s.id; closeDrawer(); renderAll(); },
     }, s.title || "Untitled")));
   }
 }
@@ -203,7 +203,7 @@ function renderFiles() {
       type: "button",
       class: "mono",
       "aria-current": path === selected ? "true" : null,
-      onclick: () => { selected = path; renderFiles(); renderEditor(); },
+      onclick: () => { selected = path; renderFiles(); renderEditor(); setView("editor"); },
     }, path)));
   }
 }
@@ -230,16 +230,55 @@ function renderHeaderPickers() {
   }
   providerSelect.value = cfg.provider;
   $("modelPick").value = cfg.model;
-  const list = $("modelOptions");
-  list.replaceChildren(...PROVIDERS[cfg.provider].models.map((m) => h("option", { value: m })));
+  $("modelTitle").textContent = cfg.model || "Choose model";
+  const models = PROVIDERS[cfg.provider].models;
+  $("modelOptions").replaceChildren(...models.map((m) => h("option", { value: m })));
+  $("modelList").replaceChildren(...(models.length
+    ? models.map((m) => h("li", {}, h("button", {
+        type: "button",
+        "aria-current": m === cfg.model ? "true" : null,
+        onclick: () => pickModel(m),
+      }, m)))
+    : [h("li", { class: "muted small" }, "This provider has no list here. Type a model id below.")]));
+}
+
+// Mobile views and the sessions drawer. The CSS applies these only on narrow screens.
+function setView(view) {
+  $("app").dataset.view = view;
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-pressed", String(b.dataset.view === view));
+}
+
+function closeDrawer() { $("app").classList.remove("drawer"); }
+
+function pickModel(model) {
+  $("modelPick").value = model;
+  $("modelPick").dispatchEvent(new Event("change"));
+  $("modelSheet").close();
+}
+
+// Shown when a session has no messages yet. The starters only fill the box; nothing is sent.
+function renderEmpty() {
+  const starters = [
+    "Explain how this project works",
+    "Add a small feature to the sample code",
+    "Find a bug and propose a fix",
+  ];
+  return h("div", { class: "empty" },
+    h("h2", {}, "What should we build?"),
+    h("p", { class: "muted" }, "Describe a task, ask a question, or open a project folder."),
+    h("div", { class: "starters" }, starters.map((text) => h("button", {
+      type: "button",
+      class: "chip",
+      onclick: () => { $("prompt").value = text; $("prompt").focus(); },
+    }, text))));
 }
 
 function renderMessages() {
   const box = $("messages");
   box.replaceChildren();
   const s = currentSession();
-  if (!s) {
-    box.append(h("div", { class: "msg info" }, "Start a new session to give the agent a task."));
+  if (!s || s.messages.length === 0) {
+    box.append(renderEmpty());
     return;
   }
   for (const msg of s.messages) box.append(renderMessage(s, msg));
@@ -783,7 +822,7 @@ function renderAll() {
   idleStatus();
 }
 
-$("newSession").addEventListener("click", () => newSession());
+$("newSession").addEventListener("click", () => { closeDrawer(); newSession(); });
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); send(); });
 $("prompt").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
@@ -820,7 +859,13 @@ $("modelPick").addEventListener("change", (e) => {
   renderAll();
 });
 
-$("settingsBtn").addEventListener("click", openSettings);
+$("settingsBtn").addEventListener("click", () => { closeDrawer(); openSettings(); });
+$("menuBtn").addEventListener("click", () => $("app").classList.toggle("drawer"));
+$("scrim").addEventListener("click", closeDrawer);
+$("modelTitle").addEventListener("click", () => $("modelSheet").showModal());
+$("attachBtn").addEventListener("click", openFolder);
+for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => $(b.dataset.close).close());
+for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => setView(b.dataset.view));
 $("settingsProvider").addEventListener("change", (e) => switchSettingsProvider(e.target.value));
 $("saveSettings").addEventListener("click", () => {
   const current = $("settingsProvider").value;

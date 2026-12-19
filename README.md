@@ -55,7 +55,7 @@ You can also open `index.html` directly in Chrome or Edge.
    - **Auto**: steps and changes in one go.
 4. Review each change hunk by hunk, then apply the hunks you accept.
 
-Provider and model are chosen per session.
+Provider and model are chosen per session. Tap the model name at the top of the chat to switch quickly.
 
 ## Limits
 
