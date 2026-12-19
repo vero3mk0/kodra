@@ -1,6 +1,8 @@
-// Kodra: a browser-only agent workspace. No server, no accounts, no payments.
+// Kodra 3: a browser-only agent workspace. No server, no accounts, no payments.
 // Every piece of text is written with textContent, never innerHTML, so model
 // output cannot inject markup.
+
+const VERSION = "3.0.0";
 
 // Provider endpoints. Anthropic has its own request shape. The others use the
 // OpenAI chat shape (POST {base}/chat/completions, Bearer key, reply at
@@ -66,6 +68,13 @@ const PROVIDERS = {
 };
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
+// Themes. Values mirror docs/design/ and are checked by tools/contrast.py.
+const THEMES = [
+  { id: "ember", label: "Ember (dark)", meta: "#151311" },
+  { id: "paper", label: "Paper (light)", meta: "#f6f2e9" },
+  { id: "ink", label: "Ink (blue dark)", meta: "#0d1220" },
+];
+
 const DEFAULT_PROJECT = {
   "README.md": "# Sample project\n\nA tiny project to try the agent on.\n",
   "src/app.js": "export function greet(name) {\n  return `Hello, ${name}`;\n}\n",
@@ -77,6 +86,9 @@ const MAX_CHANGE_BYTES = 200000;
 const MAX_CONTEXT_CHARS = 60000;
 const MAX_FILE_BYTES = 300000;
 const MAX_DIFF_LINES = 600;
+const MAX_VERSIONS = 40;           // checkpoints kept for undo, redo and history
+const MANUAL_EDIT_DELAY_MS = 900;  // typing that pauses this long becomes a version
+const TOAST_MS = 2600;
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next"]);
 
 const SYSTEM_PROMPT = [
@@ -95,7 +107,22 @@ const PHASE_INSTRUCTIONS = {
   changes: "The plan is approved. Return the full new content of every file you change, and nothing else.",
 };
 
+// Icons are drawn here so every button uses the same set.
+const ICONS = {
+  menu: "M4 7h16M4 12h16M4 17h10",
+  plus: "M12 5v14M5 12h14",
+  send: "M12 19V5M6 11l6-6 6 6",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3",
+  redo: "M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3",
+  copy: "M9 9h10v10H9zM5 15V5h10",
+  clock: "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-4.3-4.3",
+};
+
 const $ = (id) => document.getElementById(id);
+const clone = (value) => JSON.parse(JSON.stringify(value));
+const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 
 // Small DOM helper. Keys starting with "on" become event listeners.
 function h(tag, props = {}, ...children) {
@@ -111,6 +138,22 @@ function h(tag, props = {}, ...children) {
     el.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return el;
+}
+
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(ns, "path");
+  path.setAttribute("d", ICONS[name]);
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.append(path);
+  return svg;
 }
 
 // localStorage can be blocked or full. Every access is guarded.
@@ -144,6 +187,8 @@ function loadSettings() {
   return s;
 }
 
+// ---------- state ----------
+
 let project = store.get("kodra.project", null);
 if (!project || typeof project !== "object" || Array.isArray(project)) project = { ...DEFAULT_PROJECT };
 let sessions = store.get("kodra.sessions", []);
@@ -153,9 +198,15 @@ let currentId = sessions[0] ? sessions[0].id : null;
 let selected = null;
 let busy = false;
 let controller = null;
-let dirHandle = null;       // set only when the user opened a real folder with the File System Access API
+let dirHandle = null;        // set only when the user opened a real folder with the File System Access API
 let findQuery = "";
 let folderName = "";
+let draft = null;            // settings edits, kept until Save
+let versions = [];           // checkpoints of the project: { id, at, label, project }
+let versionCursor = 0;       // the checkpoint that matches the project now
+let manualTimer = null;      // pending "typed edit" checkpoint
+let paletteItems = [];
+let paletteIndex = 0;
 
 const persistProject = () => store.set("kodra.project", project);
 const persistSessions = () => store.set("kodra.sessions", sessions);
@@ -181,15 +232,20 @@ function idleStatus() {
 // ---------- rendering ----------
 
 function renderSessions() {
-  const list = $("sessionList");
-  list.replaceChildren();
-  for (const s of sessions) {
-    list.append(h("li", {}, h("button", {
+  $("sessionList").replaceChildren(...sessions.map((s) => h("li", { class: "session-row" },
+    h("button", {
       type: "button",
+      class: "session-title",
       "aria-current": s.id === currentId ? "true" : null,
       onclick: () => { currentId = s.id; closeDrawer(); renderAll(); },
-    }, s.title || "Untitled")));
-  }
+    }, s.title || "Untitled"),
+    h("button", {
+      type: "button",
+      class: "icon-btn xs",
+      title: "Duplicate session",
+      "aria-label": "Duplicate session",
+      onclick: () => duplicateSession(s.id),
+    }, icon("copy")))));
 }
 
 function renderFiles() {
@@ -285,13 +341,19 @@ function renderMessages() {
   box.scrollTop = box.scrollHeight;
 }
 
+// A text bubble with a Copy button under it.
+function withCopy(bubble, text) {
+  return h("div", { class: "msg-row" }, bubble,
+    h("button", { type: "button", class: "msg-copy", onclick: () => copyText(text, "message") }, "Copy"));
+}
+
 function renderMessage(s, msg) {
-  if (msg.role === "user") return h("div", { class: "msg user" }, msg.text);
+  if (msg.role === "user") return withCopy(h("div", { class: "msg user" }, msg.text), msg.text);
   if (msg.kind === "plan") return renderPlan(s, msg);
   if (msg.kind === "review") return renderReview(s, msg);
   if (msg.kind === "error") return h("div", { class: "msg error" }, msg.text);
   if (msg.kind === "info") return h("div", { class: "msg info" }, msg.text);
-  return h("div", { class: "msg agent" }, msg.text);
+  return withCopy(h("div", { class: "msg agent" }, msg.text), msg.text);
 }
 
 function renderPlan(s, msg) {
@@ -434,7 +496,7 @@ function reviewOutcome(msg) {
 
 function newSession() {
   const s = {
-    id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+    id: uid(),
     title: "New session", created: Date.now(),
     provider: settings.provider, model: settings.models[settings.provider] || "", messages: [],
   };
@@ -443,6 +505,22 @@ function newSession() {
   persistSessions();
   renderAll();
   return s;
+}
+
+// Copies a whole session, messages included, and makes the copy current.
+function duplicateSession(id) {
+  const src = sessions.find((s) => s.id === id);
+  if (!src) return;
+  const copy = clone(src);
+  copy.id = uid();
+  copy.title = `Copy of ${src.title || "Untitled"}`.slice(0, 60);
+  copy.created = Date.now();
+  sessions.unshift(copy);
+  currentId = copy.id;
+  persistSessions();
+  closeDrawer();
+  renderAll();
+  toast("Session duplicated");
 }
 
 function pushMessage(s, msg) {
@@ -535,6 +613,7 @@ function rejectPlan(s, msg) {
 // Writes the accepted hunks. The "before" side was captured when the review
 // was created. If the file changed since then, nothing is written.
 async function applyReview(s, msg) {
+  flushManualEdit();
   const changed = msg.changes.filter((c) => effectiveContent(c) !== c.before);
   const conflicts = changed.filter((c) => (c.path in project) && project[c.path] !== c.before);
   if (conflicts.length) {
@@ -556,14 +635,188 @@ async function applyReview(s, msg) {
   msg.appliedCount = count;
   persistProject();
   persistSessions();
+  if (count > 0) checkpoint(`Applied: ${shortList(changed.slice(0, count).map((c) => c.path))}`);
   renderFiles();
   renderEditor();
+  updateHistoryButtons();
   pushMessage(s, { role: "agent", kind: "info", text: `Applied ${count} file(s).${dirHandle ? " Written to the folder on disk." : " Kept in this browser only."}` });
+  if (count > 0) toast(`Applied ${count} file(s). Undo with Ctrl+Z`);
+}
+
+function shortList(paths) {
+  const text = paths.join(", ");
+  return text.length > 60 ? `${text.slice(0, 57)}...` : text;
 }
 
 function discardReview(s, msg) {
   msg.status = "discarded";
   pushMessage(s, { role: "agent", kind: "info", text: "Changes discarded." });
+}
+
+// ---------- history: undo, redo and versions ----------
+
+// Every change to the project is a checkpoint: an applied review, a pause in
+// typing, or the start of a session. Undo and redo move the cursor through
+// them. Restoring a version does not erase anything; it moves the cursor.
+
+function makeVersion(label, snapshot) {
+  return { id: uid(), at: Date.now(), label, project: clone(snapshot) };
+}
+
+function isVersion(v) {
+  return Boolean(v) && typeof v.label === "string" && typeof v.at === "number"
+    && Boolean(v.project) && typeof v.project === "object" && !Array.isArray(v.project);
+}
+
+function loadHistory() {
+  const saved = store.get("kodra.versions", null);
+  const items = Array.isArray(saved?.items) ? saved.items.filter(isVersion) : [];
+  if (items.length === 0) {
+    versions = [makeVersion("Start", project)];
+    versionCursor = 0;
+  } else {
+    versions = items;
+    versionCursor = Number.isInteger(saved.cursor)
+      ? Math.min(Math.max(saved.cursor, 0), items.length - 1)
+      : items.length - 1;
+  }
+  // A project that changed while history was not saved becomes a checkpoint of its own.
+  checkpoint("Continued from last visit");
+}
+
+// Storage is small. When a folder is large, drop the oldest checkpoints until it fits.
+function persistVersions() {
+  while (!store.set("kodra.versions", { cursor: versionCursor, items: versions })
+    && versions.length > 1 && versionCursor > 0) {
+    versions.shift();
+    versionCursor--;
+  }
+}
+
+function checkpoint(label) {
+  if (sameJSON(versions[versionCursor].project, project)) return false;
+  versions = versions.slice(0, versionCursor + 1);
+  versions.push(makeVersion(label, project));
+  if (versions.length > MAX_VERSIONS) versions = versions.slice(versions.length - MAX_VERSIONS);
+  versionCursor = versions.length - 1;
+  persistVersions();
+  updateHistoryButtons();
+  return true;
+}
+
+// A new project (opened folder or sample) starts its own history.
+function resetVersions(label) {
+  if (manualTimer) { clearTimeout(manualTimer); manualTimer = null; }
+  versions = [makeVersion(label, project)];
+  versionCursor = 0;
+  persistVersions();
+  updateHistoryButtons();
+}
+
+// Turns a pending typed edit into a checkpoint right away.
+function flushManualEdit() {
+  if (manualTimer) { clearTimeout(manualTimer); manualTimer = null; }
+  checkpoint(`Edited ${selected || "file"}`);
+}
+
+async function moveHistory(delta) {
+  flushManualEdit();
+  const target = versionCursor + delta;
+  if (target < 0 || target >= versions.length) {
+    toast(delta < 0 ? "Nothing to undo" : "Nothing to redo", "error");
+    return;
+  }
+  await goToVersion(target, delta < 0 ? "Back to" : "Forward to");
+}
+
+async function goToVersion(index, verb = "Restored") {
+  if (index < 0 || index >= versions.length || index === versionCursor) return;
+  const next = clone(versions[index].project);
+  try {
+    await syncToDisk(project, next);
+  } catch (err) {
+    toast(`Could not write to the folder: ${err.message}`, "error");
+    return;
+  }
+  versionCursor = index;
+  project = next;
+  if (!(selected in project)) selected = sortedPaths()[0] || null;
+  persistProject();
+  persistVersions();
+  renderAll();
+  toast(`${verb}: ${versions[index].label}`);
+}
+
+// Writes back every file whose content differs. Files the agent created are not removed.
+async function syncToDisk(prev, next) {
+  if (!dirHandle) return;
+  for (const path of Object.keys(next)) {
+    if (prev[path] !== next[path]) await writeToDisk(path, next[path]);
+  }
+}
+
+function timeText(at) {
+  return new Date(at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function renderVersions() {
+  const rows = versions.map((v, i) => ({ v, i })).reverse();
+  $("versionList").replaceChildren(...rows.map(({ v, i }) => h("li", { class: i === versionCursor ? "version current" : "version" },
+    h("div", {},
+      h("div", { class: "version-label" }, v.label),
+      h("div", { class: "muted small" }, `${timeText(v.at)}${i === versionCursor ? " · current" : ""}`)),
+    i === versionCursor
+      ? h("span", { class: "tag" }, "Now")
+      : h("button", {
+          type: "button",
+          class: "btn small-btn",
+          onclick: () => { $("historyDialog").close(); goToVersion(i, "Restored"); },
+        }, "Restore"))));
+}
+
+function openHistory() {
+  flushManualEdit();
+  renderVersions();
+  $("historyDialog").showModal();
+}
+
+function updateHistoryButtons() {
+  $("undoBtn").disabled = versionCursor <= 0 && !manualTimer;
+  $("redoBtn").disabled = versionCursor >= versions.length - 1;
+  $("historyBtn").title = `History (${versions.length} versions)`;
+}
+
+// ---------- copy and notices ----------
+
+async function copyText(text, what = "text") {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Older WebViews and some file pages refuse the async clipboard. Fall back to a hidden box.
+    const area = h("textarea", { "aria-hidden": "true" });
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) { toast("Could not copy here", "error"); return; }
+  }
+  toast(`Copied ${what}`);
+}
+
+function copyCurrentFile() {
+  if (!selected || !(selected in project)) { toast("Select a file first", "error"); return; }
+  copyText(project[selected], selected);
+}
+
+function toast(message, kind = "ok") {
+  const box = $("toasts");
+  const el = h("div", { class: `toast ${kind}`, role: "status" }, message);
+  box.append(el);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  setTimeout(() => el.remove(), TOAST_MS);
 }
 
 // ---------- folder access ----------
@@ -624,10 +877,12 @@ function loadProject(files, message) {
   project = files;
   selected = sortedPaths()[0] || null;
   if (!dirHandle) folderName = "";
+  resetVersions(folderName ? `Opened ${folderName}` : "Opened files");
   if (!store.set("kodra.project", project)) setStatus("This folder is too large to keep in browser storage. It works for this session only.");
   else setStatus(message);
   renderFiles();
   renderEditor();
+  updateHistoryButtons();
 }
 
 async function writeToDisk(path, content) {
@@ -649,6 +904,7 @@ function setBusy(value, message = "") {
   if (value) controller = new AbortController();
   $("sendBtn").disabled = value;
   $("stopBtn").disabled = !value;
+  $("status").classList.toggle("busy", value);
   if (value) setStatus(message); else idleStatus();
 }
 
@@ -779,8 +1035,6 @@ async function demoAgent(phase, task, plan) {
 // ---------- settings ----------
 
 // Settings edits are a draft until Save, so Cancel leaves everything as it was.
-let draft = null;
-
 function openSettings() {
   draft = { provider: settings.provider, keys: { ...settings.keys }, models: { ...settings.models } };
   $("settingsProvider").replaceChildren(...PROVIDER_IDS.map((id) => h("option", { value: id }, PROVIDERS[id].label)));
@@ -811,6 +1065,84 @@ function switchSettingsProvider(newId) {
   showProviderFields(newId);
 }
 
+// ---------- themes ----------
+
+function applyTheme(id) {
+  const theme = THEMES.find((t) => t.id === id) || THEMES[0];
+  document.documentElement.dataset.theme = theme.id;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.meta);
+  $("themePick").value = theme.id;
+  return theme;
+}
+
+function setTheme(id) {
+  const theme = applyTheme(id);
+  store.set("kodra.theme", theme.id);
+  toast(`Theme: ${theme.label}`);
+}
+
+function setMode(mode) {
+  $("mode").value = mode;
+  toast(`Mode: ${mode[0].toUpperCase()}${mode.slice(1)}`);
+}
+
+// ---------- command palette ----------
+
+function paletteCommands() {
+  const s = currentSession();
+  const commands = [
+    { label: "New session", run: () => newSession() },
+    { label: "Duplicate this session", run: () => duplicateSession(s.id), enabled: Boolean(s) },
+    { label: "Undo", hint: "Ctrl+Z", run: () => moveHistory(-1), enabled: versionCursor > 0 || Boolean(manualTimer) },
+    { label: "Redo", hint: "Ctrl+Shift+Z", run: () => moveHistory(1), enabled: versionCursor < versions.length - 1 },
+    { label: "Show history", run: openHistory },
+    { label: "Copy current file", run: copyCurrentFile, enabled: Boolean(selected) },
+    { label: "Find in files", run: () => { setView("files"); $("find").focus(); } },
+    { label: "Open a project folder", run: openFolder },
+    { label: "Choose model", run: () => $("modelSheet").showModal() },
+    { label: "Mode: Plan", run: () => setMode("plan") },
+    { label: "Mode: Ask", run: () => setMode("ask") },
+    { label: "Mode: Auto", run: () => setMode("auto") },
+    ...THEMES.map((t) => ({ label: `Theme: ${t.label}`, run: () => setTheme(t.id) })),
+    { label: "Settings", run: () => { closeDrawer(); openSettings(); } },
+    ...sessions.slice(0, 25).map((x) => ({
+      label: `Open session: ${x.title || "Untitled"}`,
+      run: () => { currentId = x.id; renderAll(); },
+    })),
+  ];
+  return commands.filter((c) => c.enabled !== false);
+}
+
+function openPalette() {
+  $("paletteInput").value = "";
+  paletteIndex = 0;
+  renderPalette();
+  $("palette").showModal();
+  $("paletteInput").focus();
+}
+
+function renderPalette() {
+  const words = $("paletteInput").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  paletteItems = paletteCommands().filter((c) => words.every((w) => c.label.toLowerCase().includes(w)));
+  paletteIndex = Math.min(paletteIndex, Math.max(paletteItems.length - 1, 0));
+  $("paletteList").replaceChildren(...(paletteItems.length
+    ? paletteItems.map((c, i) => h("li", {}, h("button", {
+        type: "button",
+        role: "option",
+        "aria-selected": i === paletteIndex ? "true" : "false",
+        onclick: () => runPalette(i),
+      }, h("span", {}, c.label), c.hint ? h("kbd", {}, c.hint) : null)))
+    : [h("li", { class: "muted small pad" }, "No command matches.")]));
+  $("paletteList").querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+function runPalette(i) {
+  const cmd = paletteItems[i];
+  if (!cmd) return;
+  $("palette").close();
+  cmd.run();
+}
+
 // ---------- wiring ----------
 
 function renderAll() {
@@ -819,7 +1151,12 @@ function renderAll() {
   renderFiles();
   renderEditor();
   renderHeaderPickers();
+  updateHistoryButtons();
   idleStatus();
+}
+
+function isTyping(target) {
+  return target instanceof Element && target.matches("textarea, input, select, [contenteditable]");
 }
 
 $("newSession").addEventListener("click", () => { closeDrawer(); newSession(); });
@@ -832,9 +1169,17 @@ $("editor").addEventListener("input", (e) => {
   if (!selected || !(selected in project)) return;
   project[selected] = e.target.value;
   persistProject();
+  // A pause in typing becomes one checkpoint, so undo steps back over whole edits.
+  if (manualTimer) clearTimeout(manualTimer);
+  manualTimer = setTimeout(() => {
+    manualTimer = null;
+    checkpoint(`Edited ${selected || "file"}`);
+  }, MANUAL_EDIT_DELAY_MS);
+  updateHistoryButtons();
 });
 $("find").addEventListener("input", (e) => { findQuery = e.target.value; renderFiles(); });
 $("openFolder").addEventListener("click", openFolder);
+$("attachBtn").addEventListener("click", openFolder);
 $("folderInput").addEventListener("change", async (e) => {
   const files = await readFileList([...e.target.files]);
   folderName = "";
@@ -863,9 +1208,14 @@ $("settingsBtn").addEventListener("click", () => { closeDrawer(); openSettings()
 $("menuBtn").addEventListener("click", () => $("app").classList.toggle("drawer"));
 $("scrim").addEventListener("click", closeDrawer);
 $("modelTitle").addEventListener("click", () => $("modelSheet").showModal());
-$("attachBtn").addEventListener("click", openFolder);
+$("historyBtn").addEventListener("click", openHistory);
+$("paletteBtn").addEventListener("click", openPalette);
+$("undoBtn").addEventListener("click", () => moveHistory(-1));
+$("redoBtn").addEventListener("click", () => moveHistory(1));
+$("copyFileBtn").addEventListener("click", copyCurrentFile);
 for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("click", () => $(b.dataset.close).close());
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => setView(b.dataset.view));
+$("themePick").addEventListener("change", (e) => setTheme(e.target.value));
 $("settingsProvider").addEventListener("change", (e) => switchSettingsProvider(e.target.value));
 $("saveSettings").addEventListener("click", () => {
   const current = $("settingsProvider").value;
@@ -876,5 +1226,40 @@ $("saveSettings").addEventListener("click", () => {
   renderAll();
 });
 
+$("paletteInput").addEventListener("input", () => { paletteIndex = 0; renderPalette(); });
+$("paletteInput").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = paletteItems.length;
+    if (!n) return;
+    paletteIndex = (paletteIndex + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+    renderPalette();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    runPalette(paletteIndex);
+  }
+});
+
+// Keyboard: Ctrl/Cmd+K opens the palette. Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y)
+// move through history, except while typing in a box, which keeps its own undo.
+document.addEventListener("keydown", (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  if (mod && key === "k") { e.preventDefault(); openPalette(); return; }
+  if (e.key === "Escape") { closeDrawer(); return; }
+  if (!mod || isTyping(e.target)) return;
+  if (key === "z" && !e.shiftKey) { e.preventDefault(); moveHistory(-1); }
+  else if ((key === "z" && e.shiftKey) || key === "y") { e.preventDefault(); moveHistory(1); }
+});
+
+// Startup. Icons, themes and history are set up before the first render.
+for (const [id, name] of [["menuBtn", "menu"], ["attachBtn", "plus"], ["sendBtn", "send"], ["undoBtn", "undo"],
+  ["redoBtn", "redo"], ["historyBtn", "clock"], ["paletteBtn", "search"], ["copyFileBtn", null]]) {
+  if (name) $(id).append(icon(name));
+}
+$("themePick").replaceChildren(...THEMES.map((t) => h("option", { value: t.id }, t.label)));
+$("aboutLine").textContent = `Kodra ${VERSION}. Free, no account, no server of ours.`;
+applyTheme(store.get("kodra.theme", "ember"));
+loadHistory();
 selected = sortedPaths()[0] || null;
 renderAll();

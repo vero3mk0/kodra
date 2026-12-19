@@ -1,22 +1,23 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="ember">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#151311">
-  <meta name="description" content="Kodra: a free agent workspace that runs in the browser or on Android. Bring your own model API key.">
-  <title>Kodra: agent workspace</title>
+  <meta name="description" content="Kodra 3: a free agent workspace that runs in the browser or on Android. Bring your own model API key.">
+  <title>Kodra 3: agent workspace</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app" id="app" data-view="chat">
     <aside class="sidebar" id="sidebar" aria-label="Sessions">
       <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-          <rect class="mark-bg" x="1" y="1" width="26" height="26" rx="6"/>
+        <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true">
+          <rect class="mark-bg" x="1" y="1" width="26" height="26" rx="7"/>
           <path class="mark-fg" d="M11 8 L6 14 L11 20 M17 8 L22 14 L17 20 M15.5 7 L12.5 21" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="wordmark">Kodra</span>
+        <span class="version-pill">v3</span>
       </div>
       <button id="newSession" class="btn primary block" type="button">New session</button>
       <div class="label">Sessions</div>
@@ -38,16 +39,23 @@
       </section>
 
       <section class="panel editor">
-        <div class="panel-head"><span id="fileName" class="mono grow">Select a file</span></div>
+        <div class="panel-head">
+          <span id="fileName" class="mono grow">Select a file</span>
+          <div class="tool-row">
+            <button id="undoBtn" class="icon-btn sm" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled></button>
+            <button id="redoBtn" class="icon-btn sm" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled></button>
+            <button id="copyFileBtn" class="btn small-btn" type="button">Copy file</button>
+          </div>
+        </div>
         <textarea id="editor" class="mono" spellcheck="false" disabled aria-label="File content"></textarea>
       </section>
 
       <section class="panel agent">
         <div class="panel-head">
-          <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="Open sessions" aria-controls="sidebar">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </button>
+          <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="Open sessions" aria-controls="sidebar" title="Sessions"></button>
           <button id="modelTitle" class="title-btn grow" type="button" aria-haspopup="dialog">Choose model</button>
+          <button id="historyBtn" class="icon-btn sm" type="button" aria-label="History" title="History"></button>
+          <button id="paletteBtn" class="icon-btn sm" type="button" aria-label="Command palette" title="Command palette (Ctrl+K)"></button>
           <select id="mode" aria-label="Mode">
             <option value="plan">Plan</option>
             <option value="ask">Ask</option>
@@ -59,14 +67,10 @@
           <div class="pill">
             <textarea id="prompt" rows="2" placeholder="Describe a change, or ask a question" aria-label="Task"></textarea>
             <div class="pill-row">
-              <button id="attachBtn" class="icon-btn" type="button" aria-label="Open a project folder">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              </button>
+              <button id="attachBtn" class="icon-btn" type="button" aria-label="Open a project folder" title="Open a project folder"></button>
               <span id="status" class="muted small grow"></span>
               <button id="stopBtn" class="btn ghost" type="button" disabled>Stop</button>
-              <button id="sendBtn" class="icon-btn send" type="submit" aria-label="Send">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </button>
+              <button id="sendBtn" class="icon-btn send" type="submit" aria-label="Send"></button>
             </div>
           </div>
         </form>
@@ -78,6 +82,7 @@
       <button type="button" data-view="files" aria-pressed="false">Files</button>
       <button type="button" data-view="editor" aria-pressed="false">Editor</button>
     </nav>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
   </div>
 
   <dialog id="modelSheet" class="sheet" aria-labelledby="sheetTitle">
@@ -99,10 +104,33 @@
     </div>
   </dialog>
 
+  <dialog id="historyDialog" class="sheet" aria-labelledby="historyTitle">
+    <div class="sheet-body">
+      <div class="grab" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <h2 id="historyTitle">History</h2>
+        <button type="button" class="btn ghost small-btn" data-close="historyDialog">Close</button>
+      </div>
+      <p class="muted small">Every applied change and every pause in typing is a version. Restore any one. Undo and redo move through them, and files in an opened folder are written back to disk. Files the agent created are not deleted from disk.</p>
+      <ol id="versionList" class="version-list"></ol>
+    </div>
+  </dialog>
+
+  <dialog id="palette" class="palette" aria-label="Command palette">
+    <div class="palette-body">
+      <input id="paletteInput" type="search" placeholder="Type a command" aria-label="Command" autocomplete="off" spellcheck="false">
+      <ul id="paletteList" class="palette-list" role="listbox" aria-label="Commands"></ul>
+      <p class="muted small">Arrow keys to move, Enter to run, Esc to close.</p>
+    </div>
+  </dialog>
+
   <dialog id="settings">
     <form method="dialog" class="dialog-body">
       <h2>Settings</h2>
       <p class="muted small">Keys stay in this browser. Requests go straight from your device to the provider you pick. There is no account, no payment and no server of ours in between.</p>
+      <label>Theme
+        <select id="themePick"></select>
+      </label>
       <label>Provider
         <select id="settingsProvider"></select>
       </label>
@@ -116,6 +144,7 @@
       <p class="muted small" id="modelHint"></p>
       <p class="muted small" id="corsNote"></p>
       <p class="muted small">Without a key for the selected provider the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
+      <p class="muted small" id="aboutLine"></p>
       <div class="row end">
         <button value="cancel" class="btn ghost">Cancel</button>
         <button id="saveSettings" value="ok" class="btn primary">Save</button>
