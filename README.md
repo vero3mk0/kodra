@@ -1,67 +1,79 @@
 # Kodra
 
-A free agent workspace. No account, no payment, no server of ours. You bring
-your own model API key, and the requests go from your device to the provider.
+A free agent workspace. It runs in the browser or as an Android app.
+No account, no payment, no server of ours. You bring your own model API key.
 
-## Get it on Android
+## What is in this repo
 
-1. Open the repository's **Actions** tab: github.com/vero3mk0/kodra/actions
-2. Open the latest run of **Build Android APK**. Wait for the green check.
-3. Under **Artifacts**, download `kodra-debug-apk`. It is a zip with `app-debug.apk` inside.
-4. Extract it with the Files app, open `app-debug.apk`, and allow installing
-   from this source when Android asks. This is a debug build, not a Play Store
-   release.
+| File | What it is |
+| --- | --- |
+| `index.html`, `styles.css`, `app.js` | The app. Plain files, no build step. |
+| `capacitor.config.json`, `package.json` | Wraps the same files as an Android app (Capacitor 7). |
+| `.github/workflows/android.yml` | Builds a debug APK on GitHub's servers. |
 
-To build again, open the Actions tab and run **Build Android APK** with
-**Run workflow**, or push any change to `main`.
+## Get an API key
 
-## Use it in a browser
+You need a key from at least one provider. Keys are free to create; usage is billed by the provider.
 
-After GitHub Pages is on (repository Settings, Pages, branch `main`, folder
-`/`), open https://vero3mk0.github.io/kodra/ in Chrome.
+| Provider | Where to get a key |
+| --- | --- |
+| Anthropic (Claude) | https://platform.claude.com/docs/get-api-key |
+| OpenAI | https://developers.openai.com/api/docs/quickstart |
+| Google Gemini | https://aistudio.google.com/docs/api-key |
+| Mistral | https://docs.mistral.ai/getting-started/quickstart |
+| DeepSeek | https://api-docs.deepseek.com/ |
 
-## Model providers and where to get a key
+Paste the key in Settings. It stays on your device.
+Without a key the agent runs in demo mode with fixed offline changes.
 
-The app currently calls Anthropic. The other providers are listed so you can
-get keys ready for when they are added.
+## Install
 
-| provider | models (examples) | where to get the key |
-| --- | --- | --- |
-| Anthropic (supported now) | claude-sonnet-5, claude-haiku-5-5 | https://platform.claude.com/docs/get-api-key |
-| OpenAI | GPT models | https://developers.openai.com/api/docs/quickstart |
-| Google Gemini | Gemini models | https://aistudio.google.com/docs/api-key |
-| Mistral | Mistral models | https://docs.mistral.ai/getting-started/quickstart |
-| DeepSeek | DeepSeek models | https://api-docs.deepseek.com/ |
+### Android: APK from GitHub Actions
 
-Links were checked against each provider's documentation on 2026-12-19. Pages
-move, so if one is gone, search the provider's docs for "API key".
+1. Open the repo on GitHub, go to **Actions** and pick **Build Android APK**.
+2. Press **Run workflow**, or wait for the latest run to finish green.
+3. Open the run and download the artifact `kodra-debug-apk`. It is a zip; extract `app-debug.apk`.
+4. On the phone, allow installs from the app you opened the file with, then open the APK.
+
+Downloading an artifact needs you to be signed in to GitHub. The APK is a debug build, meant for personal use, not for the Play Store.
+
+### Android or computer: web version
+
+1. In repo **Settings → Pages**, choose **Deploy from a branch**, branch `main`, folder `/ (root)`. Do this once.
+2. Open the Pages address (`https://<your-user>.github.io/kodra/`) in Chrome.
+3. On Android: menu → **Add to Home screen**. On a computer, just keep the tab open.
+
+You can also open `index.html` directly in Chrome or Edge.
 
 ## Use
 
-1. Open Settings and paste your Anthropic API key. It stays on this device.
-2. Open a folder (Chrome or Edge on desktop), or use the sample project.
+1. Open Settings. Pick a provider, paste its key, and choose a model.
+2. Open a folder (desktop Chrome or Edge), or use the sample project.
 3. Pick a mode:
-   - Plan: the agent writes steps, you approve, then it proposes changes.
-   - Ask: a question with no edits.
-   - Auto: steps and changes in one go.
-4. Review each change hunk by hunk, then apply what you accept.
+   - **Plan**: the agent writes steps, you approve, then it proposes changes.
+   - **Ask**: a question with no edits.
+   - **Auto**: steps and changes in one go.
+4. Review each change hunk by hunk, then apply the hunks you accept.
 
-Without a key the agent runs in demo mode, with fixed offline changes.
+Provider and model are chosen per session.
 
 ## Limits
 
-- The key is kept in browser storage. Anyone with access to this device can
-  read it. Do not use it on a shared device.
-- Browser storage holds about 5 MB. Large folders may not fit.
-- Sessions stay on this device. They do not sync.
-- Only Chrome or Edge on desktop can write back to a folder on disk. The
-  Android app can only read and edit files in its own storage.
+- **Keys live in browser storage** (or the app's storage on the phone). Anyone with access to that browser can read them. Do not use this on a shared device.
+- **Folder access works only in desktop Chrome or Edge.** The Android app edits the sample project and cannot open folders on disk.
+- **Other providers and browsers.** OpenAI, Gemini, Mistral and DeepSeek may block browser calls (CORS). The app warns you when a provider might. The Android app sends requests through native HTTP, so it is not affected by that block. Test your provider before relying on it.
+- **Storage holds about 5 MB.** Large projects may not fit.
+- **Sessions stay on the device.** They do not sync.
+- **No release signing.** The APK is debug-signed. A signed release needs your own keystore, which must not be committed to this repo.
 
-## Build yourself
+## For developers
 
-The web app is three static files at the root: `index.html`, `styles.css`,
-`app.js`. The Android app is a Capacitor wrapper of the same files
-(`capacitor.config.json`, `package.json`). The workflow in
-`.github/workflows/android.yml` does the build.
+```bash
+npm install
+mkdir -p www && cp index.html styles.css app.js www/
+npx cap add android
+npx cap sync android
+cd android && ./gradlew assembleDebug
+```
 
-Tests (Node and Playwright, from the source archive): `node tests/smoke.js`.
+The APK lands in `android/app/build/outputs/apk/debug/`. The `www/` and `android/` folders are generated and git-ignored.

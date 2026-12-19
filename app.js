@@ -2,6 +2,70 @@
 // Every piece of text is written with textContent, never innerHTML, so model
 // output cannot inject markup.
 
+// Provider endpoints. Anthropic has its own request shape. The others use the
+// OpenAI chat shape (POST {base}/chat/completions, Bearer key, reply at
+// choices[0].message.content). Model ids are typed by the user because provider
+// model lists change often.
+//
+// corsNote: browsers only allow a page to call a provider if the provider sends
+// CORS headers. Anthropic does, for requests that carry its browser header.
+// The others are not verified here, and some are reported to block browser
+// calls. The Android app sends requests from the phone's native network layer
+// (see capacitor.config.json), which avoids this limit.
+const PROVIDERS = {
+  anthropic: {
+    label: "Anthropic",
+    kind: "anthropic",
+    url: "https://api.anthropic.com/v1/messages",
+    keyUrl: "https://platform.claude.com/docs/get-api-key",
+    models: ["claude-sonnet-5", "claude-haiku-5-5"],
+    defaultModel: "claude-sonnet-5",
+    modelHint: "Pick one of the listed models, or type another id from Anthropic's model list.",
+    corsNote: "",
+  },
+  openai: {
+    label: "OpenAI",
+    kind: "openai",
+    base: "https://api.openai.com/v1",
+    keyUrl: "https://developers.openai.com/api/docs/quickstart",
+    models: [],
+    defaultModel: "",
+    modelHint: "Type a model id from OpenAI's model list.",
+    corsNote: "In a browser, OpenAI may block this call (CORS). If the reply fails with a network error, use the Android app.",
+  },
+  gemini: {
+    label: "Google Gemini",
+    kind: "openai",
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    keyUrl: "https://aistudio.google.com/docs/api-key",
+    models: [],
+    defaultModel: "",
+    modelHint: "Type a model id from Google AI Studio's model list.",
+    corsNote: "In a browser, Google may block this call (CORS). If the reply fails with a network error, use the Android app.",
+  },
+  mistral: {
+    label: "Mistral",
+    kind: "openai",
+    base: "https://api.mistral.ai/v1",
+    keyUrl: "https://docs.mistral.ai/getting-started/quickstart",
+    models: [],
+    defaultModel: "",
+    modelHint: "Type a model id from Mistral's model list.",
+    corsNote: "In a browser, Mistral may block this call (CORS). If the reply fails with a network error, use the Android app.",
+  },
+  deepseek: {
+    label: "DeepSeek",
+    kind: "openai",
+    base: "https://api.deepseek.com",
+    keyUrl: "https://api-docs.deepseek.com/",
+    models: [],
+    defaultModel: "",
+    modelHint: "Type a model id from DeepSeek's model list.",
+    corsNote: "In a browser, DeepSeek may block this call (CORS). If the reply fails with a network error, use the Android app.",
+  },
+};
+const PROVIDER_IDS = Object.keys(PROVIDERS);
+
 const DEFAULT_PROJECT = {
   "README.md": "# Sample project\n\nA tiny project to try the agent on.\n",
   "src/app.js": "export function greet(name) {\n  return `Hello, ${name}`;\n}\n",
@@ -64,11 +128,27 @@ const store = {
   },
 };
 
+function loadSettings() {
+  const stored = store.get("kodra.settings", {});
+  const s = {
+    provider: PROVIDERS[stored.provider] ? stored.provider : "anthropic",
+    keys: {},
+    models: {},
+  };
+  for (const id of PROVIDER_IDS) {
+    s.keys[id] = typeof stored.keys?.[id] === "string" ? stored.keys[id] : "";
+    s.models[id] = typeof stored.models?.[id] === "string" ? stored.models[id] : PROVIDERS[id].defaultModel;
+  }
+  // Older builds kept one Anthropic key in "apiKey". Move it over once.
+  if (typeof stored.apiKey === "string" && stored.apiKey && !s.keys.anthropic) s.keys.anthropic = stored.apiKey;
+  return s;
+}
+
 let project = store.get("kodra.project", null);
 if (!project || typeof project !== "object" || Array.isArray(project)) project = { ...DEFAULT_PROJECT };
 let sessions = store.get("kodra.sessions", []);
 if (!Array.isArray(sessions)) sessions = [];
-let settings = { apiKey: "", model: "claude-sonnet-5", ...store.get("kodra.settings", {}) };
+let settings = loadSettings();
 let currentId = sessions[0] ? sessions[0].id : null;
 let selected = null;
 let busy = false;
@@ -83,10 +163,19 @@ const persistSettings = () => store.set("kodra.settings", settings);
 const currentSession = () => sessions.find((s) => s.id === currentId) || null;
 const sortedPaths = () => Object.keys(project).sort();
 
+// Which provider and model a session uses. A session keeps its own choice; a
+// session without one follows the Settings default.
+function configFor(s) {
+  const provider = PROVIDERS[s?.provider] ? s.provider : settings.provider;
+  const model = s?.model || settings.models[provider] || PROVIDERS[provider].defaultModel || "";
+  return { provider, model, hasKey: Boolean(settings.keys[provider]) };
+}
+
 function setStatus(text) { $("status").textContent = text; }
 function idleStatus() {
   if (busy) return;
-  setStatus(settings.apiKey ? "" : "Demo mode (no key)");
+  const cfg = configFor(currentSession());
+  setStatus(cfg.hasKey ? "" : `Demo mode (no key for ${PROVIDERS[cfg.provider].label})`);
 }
 
 // ---------- rendering ----------
@@ -130,6 +219,19 @@ function renderEditor() {
   $("fileName").textContent = selected;
   editor.disabled = false;
   if (editor.value !== project[selected]) editor.value = project[selected];
+}
+
+function renderHeaderPickers() {
+  const s = currentSession();
+  const cfg = configFor(s);
+  const providerSelect = $("providerPick");
+  if (providerSelect.options.length === 0) {
+    for (const id of PROVIDER_IDS) providerSelect.append(h("option", { value: id }, PROVIDERS[id].label));
+  }
+  providerSelect.value = cfg.provider;
+  $("modelPick").value = cfg.model;
+  const list = $("modelOptions");
+  list.replaceChildren(...PROVIDERS[cfg.provider].models.map((m) => h("option", { value: m })));
 }
 
 function renderMessages() {
@@ -294,7 +396,8 @@ function reviewOutcome(msg) {
 function newSession() {
   const s = {
     id: `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
-    title: "New session", created: Date.now(), model: settings.model, messages: [],
+    title: "New session", created: Date.now(),
+    provider: settings.provider, model: settings.models[settings.provider] || "", messages: [],
   };
   sessions.unshift(s);
   currentId = s.id;
@@ -332,6 +435,10 @@ function addReview(s, changes) {
   pushMessage(s, { role: "agent", kind: "review", status: "pending", changes: clean });
 }
 
+function errorText(err) {
+  return err.name === "AbortError" ? "Stopped." : `Error: ${err.message}`;
+}
+
 async function send() {
   const text = $("prompt").value.trim();
   if (!text || busy) return;
@@ -339,22 +446,23 @@ async function send() {
   if (s.messages.length === 0) s.title = text.slice(0, 40);
   $("prompt").value = "";
   const mode = $("mode").value;
+  const cfg = configFor(s);
   pushMessage(s, { role: "user", text, mode });
   setBusy(true, "Working...");
   try {
     if (mode === "ask") {
-      const r = await callAgent({ phase: "ask", task: text, model: s.model, session: s });
+      const r = await callAgent({ phase: "ask", task: text, cfg });
       pushMessage(s, { role: "agent", text: r.answer || "(no answer)" });
     } else if (mode === "plan") {
-      const r = await callAgent({ phase: "plan", task: text, model: s.model, session: s });
+      const r = await callAgent({ phase: "plan", task: text, cfg });
       pushMessage(s, { role: "agent", kind: "plan", task: text, plan: r.plan, status: "pending" });
     } else {
-      const r = await callAgent({ phase: "auto", task: text, model: s.model, session: s });
+      const r = await callAgent({ phase: "auto", task: text, cfg });
       pushMessage(s, { role: "agent", kind: "plan", task: text, plan: r.plan, status: "approved", stepStatus: r.plan.map(() => "done") });
       addReview(s, r.changes);
     }
   } catch (err) {
-    pushMessage(s, { role: "agent", kind: "error", text: err.name === "AbortError" ? "Stopped." : `Error: ${err.message}` });
+    pushMessage(s, { role: "agent", kind: "error", text: errorText(err) });
   } finally {
     setBusy(false);
   }
@@ -367,14 +475,14 @@ async function approvePlan(s, msg) {
   setBusy(true, "Writing changes...");
   renderMessages();
   try {
-    const r = await callAgent({ phase: "changes", task: msg.task, plan: msg.plan, model: s.model, session: s });
+    const r = await callAgent({ phase: "changes", task: msg.task, plan: msg.plan, cfg: configFor(s) });
     msg.stepStatus = msg.plan.map(() => "done");
     persistSessions();
     addReview(s, r.changes);
   } catch (err) {
     msg.stepStatus = msg.plan.map(() => "failed");
     persistSessions();
-    pushMessage(s, { role: "agent", kind: "error", text: err.name === "AbortError" ? "Stopped." : `Error: ${err.message}` });
+    pushMessage(s, { role: "agent", kind: "error", text: errorText(err) });
   } finally {
     setBusy(false);
   }
@@ -386,8 +494,7 @@ function rejectPlan(s, msg) {
 }
 
 // Writes the accepted hunks. The "before" side was captured when the review
-// was created. If the file changed since then, the review says so and the
-// user can discard it (see the conflict check below).
+// was created. If the file changed since then, nothing is written.
 async function applyReview(s, msg) {
   const changed = msg.changes.filter((c) => effectiveContent(c) !== c.before);
   const conflicts = changed.filter((c) => (c.path in project) && project[c.path] !== c.before);
@@ -532,41 +639,69 @@ function contextFor(task) {
   return parts.join("\n") + note;
 }
 
-async function callAgent({ phase, task, plan, model }) {
-  if (!settings.apiKey) return demoAgent(phase, task, plan);
+async function callAgent({ phase, task, plan, cfg }) {
+  if (!cfg.hasKey) return demoAgent(phase, task, plan);
+  if (!cfg.model) throw new Error(`Set a model id for ${PROVIDERS[cfg.provider].label} (header or Settings).`);
   const user = [
     `Phase: ${phase}. ${PHASE_INSTRUCTIONS[phase]}`,
     plan ? `Approved plan:\n${plan.map((step, i) => `${i + 1}. ${step}`).join("\n")}` : "",
     `Task:\n${task}`,
     `Project files:\n${contextFor(task)}`,
   ].filter(Boolean).join("\n\n");
-  const text = await callModel(SYSTEM_PROMPT, user, model || settings.model);
+  const text = await callModel(cfg.provider, cfg.model, SYSTEM_PROMPT, user);
   return parseAgentJSON(text);
 }
 
-async function callModel(system, user, model) {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    signal: controller?.signal,
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": settings.apiKey,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: model || "claude-sonnet-5",
-      max_tokens: 8000,
-      system,
-      messages: [{ role: "user", content: user }],
-    }),
-  });
+// One place that knows each provider's request and reply shape.
+async function callModel(providerId, model, system, user) {
+  const p = PROVIDERS[providerId];
+  const key = settings.keys[providerId];
+  let res;
+  if (p.kind === "anthropic") {
+    res = await fetch(p.url, {
+      method: "POST",
+      signal: controller?.signal,
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": key,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 8000,
+        system,
+        messages: [{ role: "user", content: user }],
+      }),
+    });
+  } else {
+    res = await fetch(`${p.base}/chat/completions`, {
+      method: "POST",
+      signal: controller?.signal,
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    });
+  }
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 200);
-    throw new Error(`The model request failed (${res.status}). ${detail}`);
+    throw new Error(`${p.label} request failed (${res.status}). ${detail}`);
   }
   const data = await res.json();
-  return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  if (p.kind === "anthropic") {
+    return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  }
+  const content = data?.choices?.[0]?.message?.content;
+  if (Array.isArray(content)) return content.map((part) => part?.text || "").join("");
+  return typeof content === "string" ? content : "";
 }
 
 // Model output is untrusted. Bad JSON falls back to showing the raw text.
@@ -602,6 +737,41 @@ async function demoAgent(phase, task, plan) {
   };
 }
 
+// ---------- settings ----------
+
+// Settings edits are a draft until Save, so Cancel leaves everything as it was.
+let draft = null;
+
+function openSettings() {
+  draft = { provider: settings.provider, keys: { ...settings.keys }, models: { ...settings.models } };
+  $("settingsProvider").replaceChildren(...PROVIDER_IDS.map((id) => h("option", { value: id }, PROVIDERS[id].label)));
+  $("settingsProvider").value = draft.provider;
+  $("settingsProvider").dataset.current = draft.provider;
+  showProviderFields(draft.provider);
+  $("settings").showModal();
+}
+
+function showProviderFields(id) {
+  const p = PROVIDERS[id];
+  $("apiKey").value = draft.keys[id] || "";
+  $("defaultModel").value = draft.models[id] || "";
+  $("keyLink").href = p.keyUrl;
+  $("keyLink").textContent = p.label + " key page";
+  $("modelHint").textContent = p.modelHint;
+  $("corsNote").textContent = p.corsNote || "";
+  const list = $("modelOptions");
+  list.replaceChildren(...p.models.map((m) => h("option", { value: m })));
+}
+
+// Keep what was typed for the provider being left, then show the new one.
+function switchSettingsProvider(newId) {
+  const old = $("settingsProvider").dataset.current || draft.provider;
+  draft.keys[old] = $("apiKey").value.trim();
+  draft.models[old] = $("defaultModel").value.trim();
+  $("settingsProvider").dataset.current = newId;
+  showProviderFields(newId);
+}
+
 // ---------- wiring ----------
 
 function renderAll() {
@@ -609,8 +779,7 @@ function renderAll() {
   renderMessages();
   renderFiles();
   renderEditor();
-  const s = currentSession();
-  $("modelPick").value = s?.model || settings.model;
+  renderHeaderPickers();
   idleStatus();
 }
 
@@ -633,19 +802,31 @@ $("folderInput").addEventListener("change", async (e) => {
   dirHandle = null;
   loadProject(files, "Opened folder. Changes stay in this browser; this browser cannot write to disk.");
 });
-$("modelPick").addEventListener("change", (e) => {
+
+// Header: a session keeps its own provider and model. Without a session the
+// choice becomes the Settings default.
+$("providerPick").addEventListener("change", (e) => {
+  const id = e.target.value;
   const s = currentSession();
-  if (s) { s.model = e.target.value; persistSessions(); }
-  else { settings.model = e.target.value; persistSettings(); }
+  if (s) { s.provider = id; s.model = settings.models[id] || PROVIDERS[id].defaultModel || ""; persistSessions(); }
+  else { settings.provider = id; persistSettings(); }
+  renderAll();
+});
+$("modelPick").addEventListener("change", (e) => {
+  const model = e.target.value.trim();
+  const s = currentSession();
+  if (s) { s.model = model; persistSessions(); }
+  else { settings.models[settings.provider] = model; persistSettings(); }
+  renderAll();
 });
 
-const dialog = $("settings");
-$("settingsBtn").addEventListener("click", () => {
-  $("apiKey").value = settings.apiKey;
-  dialog.showModal();
-});
+$("settingsBtn").addEventListener("click", openSettings);
+$("settingsProvider").addEventListener("change", (e) => switchSettingsProvider(e.target.value));
 $("saveSettings").addEventListener("click", () => {
-  settings = { ...settings, apiKey: $("apiKey").value.trim() };
+  const current = $("settingsProvider").value;
+  draft.keys[current] = $("apiKey").value.trim();
+  draft.models[current] = $("defaultModel").value.trim();
+  settings = { provider: current, keys: draft.keys, models: draft.models };
   persistSettings();
   renderAll();
 });

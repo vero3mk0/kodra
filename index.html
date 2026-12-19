@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Kodra: a free agent workspace that runs in the browser. Bring your own model API key.">
   <title>Kodra: agent workspace</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -48,10 +49,9 @@
               <option value="ask">Ask</option>
               <option value="auto">Auto</option>
             </select>
-            <select id="modelPick" aria-label="Model">
-              <option value="claude-sonnet-5">claude-sonnet-5</option>
-              <option value="claude-haiku-5-5">claude-haiku-5-5</option>
-            </select>
+            <select id="providerPick" aria-label="Provider"></select>
+            <input id="modelPick" type="text" list="modelOptions" aria-label="Model" placeholder="model id" spellcheck="false">
+            <datalist id="modelOptions"></datalist>
           </div>
         </div>
         <div id="messages" class="messages" aria-live="polite"></div>
@@ -70,11 +70,20 @@
   <dialog id="settings">
     <form method="dialog" class="dialog-body">
       <h2>Settings</h2>
-      <p class="muted small">Your key stays in this browser. Requests go straight to the model provider. There is no account, no payment and no server of ours in between.</p>
-      <label>API key (Anthropic)
-        <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+      <p class="muted small">Keys stay in this browser. Requests go straight from your device to the provider you pick. There is no account, no payment and no server of ours in between.</p>
+      <label>Provider
+        <select id="settingsProvider"></select>
       </label>
-      <p class="muted small">Without a key the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
+      <label>API key for this provider
+        <input id="apiKey" type="password" autocomplete="off" placeholder="paste key">
+      </label>
+      <p class="muted small">Where to get it: <a id="keyLink" href="#" target="_blank" rel="noopener">provider docs</a></p>
+      <label>Default model id
+        <input id="defaultModel" type="text" list="modelOptions" spellcheck="false" placeholder="model id">
+      </label>
+      <p class="muted small" id="modelHint"></p>
+      <p class="muted small" id="corsNote"></p>
+      <p class="muted small">Without a key for the selected provider the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
       <div class="row end">
         <button value="cancel" class="btn ghost">Cancel</button>
         <button id="saveSettings" value="ok" class="btn primary">Save</button>

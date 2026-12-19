@@ -1,5 +1,10 @@
 {
   "appId": "app.kodra.workspace",
   "appName": "Kodra",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
 }
