@@ -2,12 +2,12 @@
 // Every piece of text is written with textContent, never innerHTML, so model
 // output cannot inject markup.
 
-const VERSION = "3.0.0";
+const VERSION = "3.1.0";
 
 // Provider endpoints. Anthropic has its own request shape. The others use the
 // OpenAI chat shape (POST {base}/chat/completions, Bearer key, reply at
-// choices[0].message.content). Model ids are typed by the user because provider
-// model lists change often.
+// choices[0].message.content). The model list comes from each provider's own
+// models endpoint, called with the user's key. A typed model id is always allowed.
 //
 // corsNote: browsers only allow a page to call a provider if the provider sends
 // CORS headers. Anthropic does, for requests that carry its browser header.
@@ -19,10 +19,9 @@ const PROVIDERS = {
     label: "Anthropic",
     kind: "anthropic",
     url: "https://api.anthropic.com/v1/messages",
+    modelsUrl: "https://api.anthropic.com/v1/models",
     keyUrl: "https://platform.claude.com/docs/get-api-key",
-    models: ["claude-sonnet-5", "claude-haiku-5-5"],
     defaultModel: "claude-sonnet-5",
-    modelHint: "Pick one of the listed models, or type another id from Anthropic's model list.",
     corsNote: "",
   },
   openai: {
@@ -30,9 +29,7 @@ const PROVIDERS = {
     kind: "openai",
     base: "https://api.openai.com/v1",
     keyUrl: "https://developers.openai.com/api/docs/quickstart",
-    models: [],
     defaultModel: "",
-    modelHint: "Type a model id from OpenAI's model list.",
     corsNote: "In a browser, OpenAI may block this call (CORS). If the reply fails with a network error, use the Android app.",
   },
   gemini: {
@@ -40,9 +37,7 @@ const PROVIDERS = {
     kind: "openai",
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     keyUrl: "https://aistudio.google.com/docs/api-key",
-    models: [],
     defaultModel: "",
-    modelHint: "Type a model id from Google AI Studio's model list.",
     corsNote: "In a browser, Google may block this call (CORS). If the reply fails with a network error, use the Android app.",
   },
   mistral: {
@@ -50,9 +45,7 @@ const PROVIDERS = {
     kind: "openai",
     base: "https://api.mistral.ai/v1",
     keyUrl: "https://docs.mistral.ai/getting-started/quickstart",
-    models: [],
     defaultModel: "",
-    modelHint: "Type a model id from Mistral's model list.",
     corsNote: "In a browser, Mistral may block this call (CORS). If the reply fails with a network error, use the Android app.",
   },
   deepseek: {
@@ -60,9 +53,7 @@ const PROVIDERS = {
     kind: "openai",
     base: "https://api.deepseek.com",
     keyUrl: "https://api-docs.deepseek.com/",
-    models: [],
     defaultModel: "",
-    modelHint: "Type a model id from DeepSeek's model list.",
     corsNote: "In a browser, DeepSeek may block this call (CORS). If the reply fails with a network error, use the Android app.",
   },
 };
@@ -89,6 +80,7 @@ const MAX_DIFF_LINES = 600;
 const MAX_VERSIONS = 40;           // checkpoints kept for undo, redo and history
 const MANUAL_EDIT_DELAY_MS = 900;  // typing that pauses this long becomes a version
 const TOAST_MS = 2600;
+const MAX_LISTED_MODELS = 500;     // cap on models kept per provider
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", ".next"]);
 
 const SYSTEM_PROMPT = [
@@ -184,6 +176,16 @@ function loadSettings() {
   }
   // Older builds kept one Anthropic key in "apiKey". Move it over once.
   if (typeof stored.apiKey === "string" && stored.apiKey && !s.keys.anthropic) s.keys.anthropic = stored.apiKey;
+  // Cached model lists, one per provider. Only the fields the app uses are kept.
+  s.lists = {};
+  for (const id of PROVIDER_IDS) {
+    const saved = Array.isArray(stored.lists?.[id]) ? stored.lists[id] : [];
+    const items = saved
+      .filter((m) => m && typeof m.id === "string" && m.id.length > 0 && m.id.length <= 200)
+      .slice(0, MAX_LISTED_MODELS)
+      .map((m) => ({ id: m.id, name: typeof m.name === "string" ? m.name : m.id, created: Number(m.created) || 0 }));
+    if (items.length) s.lists[id] = items;
+  }
   return s;
 }
 
@@ -218,7 +220,7 @@ const sortedPaths = () => Object.keys(project).sort();
 // session without one follows the Settings default.
 function configFor(s) {
   const provider = PROVIDERS[s?.provider] ? s.provider : settings.provider;
-  const model = s?.model || settings.models[provider] || PROVIDERS[provider].defaultModel || "";
+  const model = s?.model || settings.models[provider] || modelsFor(provider)[0]?.id || PROVIDERS[provider].defaultModel || "";
   return { provider, model, hasKey: Boolean(settings.keys[provider]) };
 }
 
@@ -287,15 +289,25 @@ function renderHeaderPickers() {
   providerSelect.value = cfg.provider;
   $("modelPick").value = cfg.model;
   $("modelTitle").textContent = cfg.model || "Choose model";
-  const models = PROVIDERS[cfg.provider].models;
-  $("modelOptions").replaceChildren(...models.map((m) => h("option", { value: m })));
-  $("modelList").replaceChildren(...(models.length
-    ? models.map((m) => h("li", {}, h("button", {
+  renderModelList(cfg);
+}
+
+// The model sheet: this session's provider, filtered by the search box.
+function renderModelList(cfg) {
+  const all = modelsFor(cfg.provider);
+  const q = modelQuery.trim().toLowerCase();
+  const shown = all.filter((m) => !q || m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
+  $("modelOptions").replaceChildren(...all.map((m) => h("option", { value: m.id })));
+  $("modelList").replaceChildren(...(shown.length
+    ? shown.map((m) => h("li", {}, h("button", {
         type: "button",
-        "aria-current": m === cfg.model ? "true" : null,
-        onclick: () => pickModel(m),
-      }, m)))
-    : [h("li", { class: "muted small" }, "This provider has no list here. Type a model id below.")]));
+        "aria-current": m.id === cfg.model ? "true" : null,
+        onclick: () => pickModel(m.id),
+      }, h("span", { class: "model-id" }, m.id), m.name !== m.id ? h("span", { class: "muted small" }, m.name) : null)))
+    : [h("li", { class: "muted small pad" }, all.length ? "No model matches that search." : "No models yet. Paste a key in Settings.")]));
+  $("sheetNote").textContent = modelNotes[cfg.provider]
+    || (all.length ? `${all.length} models for this key. Newest first.` : "No models yet. Paste a key in Settings.");
+  $("refreshSheet").disabled = !settings.keys[cfg.provider];
 }
 
 // Mobile views and the sessions drawer. The CSS applies these only on narrow screens.
@@ -897,6 +909,138 @@ async function writeToDisk(path, content) {
   await writable.close();
 }
 
+// ---------- model lists ----------
+
+// The list comes from each provider's own models endpoint, called with the
+// user's key. It is cached in settings, so the picker still works offline.
+// Refresh asks again. A typed model id is always allowed.
+const listRequests = {};  // provider -> key of the newest request; older replies are ignored
+const modelNotes = {};    // provider -> status line shown in Settings and the model sheet
+let modelQuery = "";      // the model sheet's search box
+
+function modelsFor(providerId) {
+  return settings.lists[providerId] || [];
+}
+
+// Ids arrive in different shapes ("gpt-4o", "models/gemini-2.0-flash"). Keep one
+// clean id per model, newest first, then by id.
+function normalizeModels(items) {
+  const byId = new Map();
+  for (const m of items) {
+    const raw = typeof m === "string" ? m : (m?.id ?? m?.name ?? "");
+    const id = String(raw).trim().replace(/^models\//, "");
+    if (!id || id.length > 200 || byId.has(id)) continue;
+    const name = typeof m?.display_name === "string" && m.display_name.trim()
+      ? m.display_name.trim().slice(0, 120)
+      : id;
+    const created = Date.parse(m?.created_at) || Number(m?.created) * 1000 || 0;
+    byId.set(id, { id, name, created });
+  }
+  return [...byId.values()]
+    .sort((a, b) => (b.created - a.created) || a.id.localeCompare(b.id))
+    .slice(0, MAX_LISTED_MODELS);
+}
+
+async function providerFailure(label, res) {
+  const detail = (await res.text().catch(() => "")).slice(0, 160);
+  return new Error(`${label} answered ${res.status}${detail ? `: ${detail}` : "."}`);
+}
+
+// Returns the raw items from the provider's models endpoint.
+async function fetchModelItems(providerId, key) {
+  const p = PROVIDERS[providerId];
+  if (p.kind === "anthropic") {
+    // Pages of up to 1000, newest first. Five pages is more than any account needs.
+    const items = [];
+    let after = "";
+    for (let page = 0; page < 5; page++) {
+      const url = `${p.modelsUrl}?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ""}`;
+      const res = await fetch(url, {
+        headers: {
+          "x-api-key": key,
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true",
+        },
+      });
+      if (!res.ok) throw await providerFailure(p.label, res);
+      const data = await res.json();
+      if (Array.isArray(data.data)) items.push(...data.data);
+      if (!data.has_more || !data.last_id) break;
+      after = data.last_id;
+    }
+    return items;
+  }
+  const res = await fetch(`${p.base}/models`, { headers: { authorization: `Bearer ${key}` } });
+  if (!res.ok) throw await providerFailure(p.label, res);
+  const data = await res.json();
+  // Most providers wrap the list as { data }; some return a bare array.
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.data)) return data.data;
+  return Array.isArray(data?.models) ? data.models : [];
+}
+
+// Loads the list for one provider. A failed load keeps the last good list.
+async function refreshModels(providerId, key = settings.keys[providerId] || "") {
+  const p = PROVIDERS[providerId];
+  listRequests[providerId] = key;
+  if (!key) {
+    delete settings.lists[providerId];
+    modelNotes[providerId] = "Paste a key to load this provider's models.";
+    persistSettings();
+    renderModelControls();
+    return;
+  }
+  modelNotes[providerId] = "Loading models...";
+  renderModelControls();
+  try {
+    const items = normalizeModels(await fetchModelItems(providerId, key));
+    if (listRequests[providerId] !== key) return; // a newer request has started
+    if (items.length) settings.lists[providerId] = items;
+    else delete settings.lists[providerId];
+    modelNotes[providerId] = items.length
+      ? `${items.length} models for this key. Newest first.`
+      : "This key has no models from the provider.";
+    persistSettings();
+  } catch (err) {
+    if (listRequests[providerId] !== key) return;
+    const reason = err instanceof TypeError
+      ? `The browser could not reach ${p.label} (network or CORS). Use the Android app, or type a model id.`
+      : err.message;
+    modelNotes[providerId] = `Could not load models. ${reason}`;
+  }
+  renderModelControls();
+}
+
+// After an update, a saved key may have no list yet. Load those in the background.
+function loadMissingLists() {
+  for (const id of PROVIDER_IDS) {
+    if (settings.keys[id] && !settings.lists[id]) refreshModels(id, settings.keys[id]);
+  }
+}
+
+function renderModelControls() {
+  renderHeaderPickers();
+  if ($("settings").open) renderDefaultModel($("settingsProvider").value);
+}
+
+// Settings: the default model is chosen from the loaded list. A typed id wins over it.
+function renderDefaultModel(id) {
+  const list = modelsFor(id);
+  const saved = draft?.models[id] || "";
+  const inList = list.some((m) => m.id === saved);
+  const options = list.map((m) => h("option", { value: m.id }, m.name !== m.id ? `${m.id} (${m.name})` : m.id));
+  if (options.length === 0) options.push(h("option", { value: "" }, "No models yet"));
+  $("defaultModel").replaceChildren(...options);
+  $("defaultModel").value = inList ? saved : (list[0]?.id ?? "");
+  $("modelOther").value = saved && !inList ? saved : "";
+  $("modelsNote").textContent = modelNotes[id]
+    || (list.length ? `${list.length} models for this key.` : "Paste a key to load its models, or type an id below.");
+}
+
+function readDefaultModel() {
+  return $("modelOther").value.trim() || $("defaultModel").value.trim();
+}
+
 // ---------- model calls ----------
 
 function setBusy(value, message = "") {
@@ -1047,20 +1191,17 @@ function openSettings() {
 function showProviderFields(id) {
   const p = PROVIDERS[id];
   $("apiKey").value = draft.keys[id] || "";
-  $("defaultModel").value = draft.models[id] || "";
   $("keyLink").href = p.keyUrl;
   $("keyLink").textContent = p.label + " key page";
-  $("modelHint").textContent = p.modelHint;
   $("corsNote").textContent = p.corsNote || "";
-  const list = $("modelOptions");
-  list.replaceChildren(...p.models.map((m) => h("option", { value: m })));
+  renderDefaultModel(id);
 }
 
 // Keep what was typed for the provider being left, then show the new one.
 function switchSettingsProvider(newId) {
   const old = $("settingsProvider").dataset.current || draft.provider;
   draft.keys[old] = $("apiKey").value.trim();
-  draft.models[old] = $("defaultModel").value.trim();
+  draft.models[old] = readDefaultModel();
   $("settingsProvider").dataset.current = newId;
   showProviderFields(newId);
 }
@@ -1100,6 +1241,7 @@ function paletteCommands() {
     { label: "Find in files", run: () => { setView("files"); $("find").focus(); } },
     { label: "Open a project folder", run: openFolder },
     { label: "Choose model", run: () => $("modelSheet").showModal() },
+    { label: "Refresh model list", run: () => refreshModels(configFor(s).provider) },
     { label: "Mode: Plan", run: () => setMode("plan") },
     { label: "Mode: Ask", run: () => setMode("ask") },
     { label: "Mode: Auto", run: () => setMode("auto") },
@@ -1192,7 +1334,7 @@ $("folderInput").addEventListener("change", async (e) => {
 $("providerPick").addEventListener("change", (e) => {
   const id = e.target.value;
   const s = currentSession();
-  if (s) { s.provider = id; s.model = settings.models[id] || PROVIDERS[id].defaultModel || ""; persistSessions(); }
+  if (s) { s.provider = id; s.model = settings.models[id] || modelsFor(id)[0]?.id || PROVIDERS[id].defaultModel || ""; persistSessions(); }
   else { settings.provider = id; persistSettings(); }
   renderAll();
 });
@@ -1217,13 +1359,29 @@ for (const b of document.querySelectorAll("[data-close]")) b.addEventListener("c
 for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => setView(b.dataset.view));
 $("themePick").addEventListener("change", (e) => setTheme(e.target.value));
 $("settingsProvider").addEventListener("change", (e) => switchSettingsProvider(e.target.value));
+// Pasting or changing a key loads that provider's models straight away.
+$("apiKey").addEventListener("change", () => {
+  const id = $("settingsProvider").value;
+  draft.keys[id] = $("apiKey").value.trim();
+  refreshModels(id, draft.keys[id]);
+});
+$("refreshSettingsModels").addEventListener("click", () => {
+  const id = $("settingsProvider").value;
+  draft.keys[id] = $("apiKey").value.trim();
+  refreshModels(id, draft.keys[id]);
+});
+$("refreshSheet").addEventListener("click", () => refreshModels(configFor(currentSession()).provider));
+$("modelSearch").addEventListener("input", (e) => { modelQuery = e.target.value; renderModelControls(); });
 $("saveSettings").addEventListener("click", () => {
   const current = $("settingsProvider").value;
   draft.keys[current] = $("apiKey").value.trim();
-  draft.models[current] = $("defaultModel").value.trim();
-  settings = { provider: current, keys: draft.keys, models: draft.models };
+  draft.models[current] = readDefaultModel();
+  settings = { ...settings, provider: current, keys: draft.keys, models: draft.models };
   persistSettings();
+  // A key that has not been loaded yet is loaded now (the change event may not have fired).
+  if (draft.keys[current] && listRequests[current] !== draft.keys[current]) refreshModels(current, draft.keys[current]);
   renderAll();
+  toast("Settings saved");
 });
 
 $("paletteInput").addEventListener("input", () => { paletteIndex = 0; renderPalette(); });
@@ -1263,3 +1421,4 @@ applyTheme(store.get("kodra.theme", "ember"));
 loadHistory();
 selected = sortedPaths()[0] || null;
 renderAll();
+loadMissingLists();
