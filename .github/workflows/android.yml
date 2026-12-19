@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -19,6 +20,16 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      # Gradle downloads from Maven Central. Cache them so a rerun does not
+      # download everything again, which is what triggers Maven's rate limit.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-kodra-v1
 
       # The web app is the three static files at the repo root. Copy them into
       # www/, the folder Capacitor wraps. The root stays the GitHub Pages site.
@@ -35,11 +46,21 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      # Maven Central answers HTTP 429 when a runner asks for many files at once.
+      # That is temporary, so wait longer and try again instead of failing.
       - name: Build debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          for attempt in 1 2 3 4 5; do
+            if ./gradlew assembleDebug --no-daemon --stacktrace; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed. Waiting before retry."
+            sleep $((attempt * 90))
+          done
+          echo "Build failed after 5 attempts."
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
