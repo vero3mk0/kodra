@@ -227,6 +227,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .block { width: 100%; }
 .row { display: flex; align-items: center; gap: 8px; }
 .row.end { justify-content: flex-end; }
+.row.between { justify-content: space-between; }
+.row.between p { margin: 0; flex: 1; min-width: 0; }
 
 /* dialogs: settings is centred; the sheets rise from the bottom */
 dialog {
@@ -258,6 +260,8 @@ dialog.sheet {
 }
 .model-list button:hover { background: var(--raised); }
 .model-list button[aria-current="true"] { background: var(--raised); color: var(--accent); font-weight: 600; }
+.model-list button { display: flex; flex-direction: column; gap: 2px; }
+.model-id { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 
 .version-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
 .version {

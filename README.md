@@ -3,8 +3,9 @@
 A free agent workspace. It runs in the browser or as an Android app.
 No account, no payment, no server of ours. You bring your own model API key.
 
-## What is new in v3
+## What is new
 
+- **Models from your key (v3.1).** Paste a key in Settings and the app loads the models that key can use, newest first. Pick one from the model name at the top of the chat, or set a default in Settings. Search the list. A typed model id always works.
 - **Undo and redo.** Buttons in the editor, or Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y also works) when you are not typing.
 - **Version history.** Every applied change and every pause in typing is a checkpoint. Open **History** and restore any of them. On a desktop folder, a restore writes the changed files back to disk.
 - **Copy.** Copy any message, copy the current file, or duplicate a whole session.
@@ -59,7 +60,7 @@ You can also open `index.html` directly in Chrome or Edge.
 
 ## Use
 
-1. Open Settings. Pick a provider, paste its key, and choose a model.
+1. Open Settings. Pick a provider and paste its key. The app loads the models that key can use. Choose a default, or leave the first one.
 2. Open a folder (desktop Chrome or Edge), or use the sample project.
 3. Pick a mode:
    - **Plan**: the agent writes steps, you approve, then it proposes changes.
@@ -68,11 +69,12 @@ You can also open `index.html` directly in Chrome or Edge.
 4. Review each change hunk by hunk, then apply the hunks you accept.
 5. Not happy with a result? Undo it, or open History and go back to any earlier version.
 
-Provider and model are chosen per session. Tap the model name at the top of the chat to switch quickly.
+Provider and model are chosen per session. Tap the model name at the top of the chat to switch quickly; the same list is there, with search.
 
 ## Limits
 
 - **Keys live in browser storage** (or the app's storage on the phone). Anyone with access to that browser can read them. Do not use this on a shared device.
+- **Model lists come from the provider.** If the browser blocks that call (CORS), the list stays empty. Type the model id instead, or use the Android app.
 - **Folder access works only in desktop Chrome or Edge.** The Android app edits the sample project and cannot open folders on disk.
 - **Other providers and browsers.** OpenAI, Gemini, Mistral and DeepSeek may block browser calls (CORS). The app warns you when a provider might. The Android app sends requests through native HTTP, so it is not affected by that block. Test your provider before relying on it.
 - **History is kept on this device.** It holds the last 40 versions. Undo does not delete files the agent created in a folder; it only restores files that existed before.

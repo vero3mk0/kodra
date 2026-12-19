@@ -95,6 +95,13 @@
       <label class="sheet-field">Provider
         <select id="providerPick"></select>
       </label>
+      <div class="row between">
+        <p class="muted small" id="sheetNote"></p>
+        <button type="button" id="refreshSheet" class="btn small-btn">Refresh</button>
+      </div>
+      <label class="sheet-field">Search models
+        <input id="modelSearch" type="search" spellcheck="false" placeholder="e.g. sonnet" aria-label="Search models">
+      </label>
       <ul id="modelList" class="model-list"></ul>
       <label class="sheet-field">Or type a model id
         <input id="modelPick" type="text" list="modelOptions" spellcheck="false" placeholder="model id">
@@ -138,10 +145,16 @@
         <input id="apiKey" type="password" autocomplete="off" placeholder="paste key">
       </label>
       <p class="muted small">Where to get it: <a id="keyLink" href="#" target="_blank" rel="noopener">provider docs</a></p>
-      <label>Default model id
-        <input id="defaultModel" type="text" list="modelOptions" spellcheck="false" placeholder="model id">
+      <label>Default model
+        <select id="defaultModel"></select>
       </label>
-      <p class="muted small" id="modelHint"></p>
+      <label>Or type a model id (used instead of the list)
+        <input id="modelOther" type="text" spellcheck="false" placeholder="model id">
+      </label>
+      <div class="row between">
+        <p class="muted small" id="modelsNote"></p>
+        <button type="button" id="refreshSettingsModels" class="btn small-btn">Refresh list</button>
+      </div>
       <p class="muted small" id="corsNote"></p>
       <p class="muted small">Without a key for the selected provider the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
       <p class="muted small" id="aboutLine"></p>
