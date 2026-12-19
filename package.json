@@ -1,6 +1,6 @@
 {
   "name": "kodra",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Kodra: a free, browser-only agent workspace. Android build via Capacitor.",
   "dependencies": {
