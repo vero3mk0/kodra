@@ -2,7 +2,7 @@
 // Every piece of text is written with textContent, never innerHTML, so model
 // output cannot inject markup.
 
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
 
 // Provider endpoints. Anthropic has its own request shape. The others use the
 // OpenAI chat shape (POST {base}/chat/completions, Bearer key, reply at
@@ -61,9 +61,9 @@ const PROVIDER_IDS = Object.keys(PROVIDERS);
 
 // Themes. Values mirror docs/design/ and are checked by tools/contrast.py.
 const THEMES = [
-  { id: "ember", label: "Ember (dark)", meta: "#151311" },
-  { id: "paper", label: "Paper (light)", meta: "#f6f2e9" },
-  { id: "ink", label: "Ink (blue dark)", meta: "#0d1220" },
+  { id: "ember", label: "Ember (dark)", meta: "#0d1014" },
+  { id: "paper", label: "Paper (light)", meta: "#f2f4f7" },
+  { id: "ink", label: "Ink (blue dark)", meta: "#0b1022" },
 ];
 
 const DEFAULT_PROJECT = {
@@ -112,6 +112,7 @@ const ICONS = {
 };
 
 const $ = (id) => document.getElementById(id);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const sameJSON = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const uid = () => `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
@@ -228,26 +229,29 @@ function setStatus(text) { $("status").textContent = text; }
 function idleStatus() {
   if (busy) return;
   const cfg = configFor(currentSession());
-  setStatus(cfg.hasKey ? "" : `Demo mode (no key for ${PROVIDERS[cfg.provider].label})`);
+  setStatus(cfg.hasKey ? "" : `Demo mode, no ${PROVIDERS[cfg.provider].label} key`);
 }
 
 // ---------- rendering ----------
 
 function renderSessions() {
-  $("sessionList").replaceChildren(...sessions.map((s) => h("li", { class: "session-row" },
-    h("button", {
-      type: "button",
-      class: "session-title",
-      "aria-current": s.id === currentId ? "true" : null,
-      onclick: () => { currentId = s.id; closeDrawer(); renderAll(); },
-    }, s.title || "Untitled"),
-    h("button", {
-      type: "button",
-      class: "icon-btn xs",
-      title: "Duplicate session",
-      "aria-label": "Duplicate session",
-      onclick: () => duplicateSession(s.id),
-    }, icon("copy")))));
+  $("sessionList").replaceChildren(...sessions.map((s) => {
+    const count = (s.messages || []).length;
+    return h("li", { class: "session-row" },
+      h("button", {
+        type: "button",
+        class: "session-title",
+        "aria-current": s.id === currentId ? "true" : null,
+        onclick: () => { currentId = s.id; closeDrawer(); renderAll(); },
+      }, s.title || "Untitled", h("span", { class: "session-meta" }, count ? plural(count, "message") : "No messages yet")),
+      h("button", {
+        type: "button",
+        class: "icon-btn xs",
+        title: "Duplicate session",
+        "aria-label": "Duplicate session",
+        onclick: () => duplicateSession(s.id),
+      }, icon("copy")));
+  }));
 }
 
 function renderFiles() {
@@ -257,13 +261,16 @@ function renderFiles() {
   const paths = sortedPaths().filter((p) => !q || p.toLowerCase().includes(q) || project[p].toLowerCase().includes(q));
   $("fileCount").textContent = q ? `${paths.length} of ${sortedPaths().length} files match` : `${sortedPaths().length} files${folderName ? " in " + folderName : ""}`;
   for (const path of paths) {
+    const cut = path.lastIndexOf("/") + 1; // length of the folder part, slash included; 0 at the top level
     tree.append(h("li", {}, h("button", {
       type: "button",
-      class: "mono",
+      class: "file-btn",
+      title: path,
       "aria-current": path === selected ? "true" : null,
       onclick: () => { selected = path; renderFiles(); renderEditor(); setView("editor"); },
-    }, path)));
+    }, cut ? h("span", { class: "dir" }, path.slice(0, cut)) : null, h("span", { class: "name" }, path.slice(cut)))));
   }
+  renderStatusBar();
 }
 
 function renderEditor() {
@@ -272,11 +279,35 @@ function renderEditor() {
     $("fileName").textContent = "Select a file";
     editor.disabled = true;
     editor.value = "";
-    return;
+  } else {
+    $("fileName").textContent = selected;
+    editor.disabled = false;
+    if (editor.value !== project[selected]) editor.value = project[selected];
   }
-  $("fileName").textContent = selected;
-  editor.disabled = false;
-  if (editor.value !== project[selected]) editor.value = project[selected];
+  renderGutter();
+  renderEditorMeta();
+}
+
+// Line numbers down the left edge. The list is rebuilt only when the count
+// changes; scrolling just moves it to match the text.
+let gutterLines = -1;
+function renderGutter() {
+  const editor = $("editor");
+  const count = editor.disabled ? 0 : editor.value.split("\n").length;
+  if (count !== gutterLines) {
+    gutterLines = count;
+    $("gutter").textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
+  }
+  syncGutter();
+}
+
+function syncGutter() {
+  $("gutter").scrollTop = $("editor").scrollTop;
+}
+
+function renderEditorMeta() {
+  const text = selected && selected in project ? project[selected] : null;
+  $("editorMeta").textContent = text === null ? "" : `${plural(text.split("\n").length, "line")}, ${plural(text.length, "character")}`;
 }
 
 function renderHeaderPickers() {
@@ -290,6 +321,7 @@ function renderHeaderPickers() {
   $("modelPick").value = cfg.model;
   $("modelTitle").textContent = cfg.model || "Choose model";
   renderModelList(cfg);
+  renderStatusBar();
 }
 
 // The model sheet: this session's provider, filtered by the search box.
@@ -332,8 +364,8 @@ function renderEmpty() {
     "Find a bug and propose a fix",
   ];
   return h("div", { class: "empty" },
-    h("h2", {}, "What should we build?"),
-    h("p", { class: "muted" }, "Describe a task, ask a question, or open a project folder."),
+    h("h2", {}, "Describe a change"),
+    h("p", { class: "muted" }, "Kodra reads the files you choose, proposes edits, and writes only the parts you accept."),
     h("div", { class: "starters" }, starters.map((text) => h("button", {
       type: "button",
       class: "chip",
@@ -413,15 +445,23 @@ function renderReview(s, msg) {
 // changed lines). Unchecked hunks are left as they were.
 function renderEdit(msg, change) {
   const { ops, hunkCount } = diffHunks(change.before, change.content);
+  numberLines(ops);
   const rejected = new Set(change.rejected || []);
   const isNew = change.before === "";
   const pending = msg.status === "pending";
-  const box = h("div", { class: "diff mono" });
+  const adds = ops.filter((op) => op.t === "add").length;
+  const dels = ops.filter((op) => op.t === "del").length;
+  const visible = foldOps(ops);
+  const box = h("div", { class: "diff" });
   let current = -1;
-  for (const op of ops.slice(0, MAX_DIFF_LINES)) {
-    if (op.h >= 0 && op.h !== current) {
-      current = op.h;
-      const hunkId = op.h; // captured per hunk, not the loop variable
+  for (const item of visible.slice(0, MAX_DIFF_LINES)) {
+    if (item.fold) {
+      box.append(h("div", { class: "line fold" }, `${plural(item.fold, "unchanged line")} hidden`));
+      continue;
+    }
+    if (item.h >= 0 && item.h !== current) {
+      current = item.h;
+      const hunkId = item.h; // captured per hunk, not the loop variable
       const check = h("input", {
         type: "checkbox",
         disabled: pending ? null : "",
@@ -436,16 +476,55 @@ function renderEdit(msg, change) {
       check.checked = !rejected.has(hunkId);
       box.append(h("label", { class: "hunk" }, check, `Change ${hunkId + 1} of ${hunkCount}`));
     }
-    const prefix = op.t === "add" ? "+ " : op.t === "del" ? "- " : "  ";
-    box.append(h("div", { class: `line ${op.t}` }, prefix + op.s));
+    const sign = item.t === "add" ? "+" : item.t === "del" ? "-" : " ";
+    box.append(h("div", { class: `line ${item.t}` },
+      h("span", { class: "ln" }, item.o ?? ""),
+      h("span", { class: "ln" }, item.n ?? ""),
+      h("span", { class: "sign" }, sign),
+      h("span", { class: "code" }, item.s)));
   }
-  if (ops.length > MAX_DIFF_LINES) box.append(h("div", { class: "line same" }, "... diff truncated"));
+  if (visible.length > MAX_DIFF_LINES) box.append(h("div", { class: "line fold" }, "Diff shortened here. Apply what is shown, then ask again for the rest."));
   return h("div", { class: "edit" },
     h("div", { class: "edit-head" },
-      h("span", {}, "Edit"),
-      h("span", { class: "path mono" }, change.path),
-      isNew ? h("span", { class: "tag" }, "new file") : null),
+      h("span", { class: "path", title: change.path }, change.path),
+      h("span", { class: "stat add" }, `+${adds}`),
+      h("span", { class: "stat del" }, `-${dels}`),
+      isNew ? h("span", { class: "tag" }, "New file") : null),
     box);
+}
+
+// Old and new line numbers for each op. Removed lines have no new number, added lines no old one.
+function numberLines(ops) {
+  let oldNo = 0, newNo = 0;
+  for (const op of ops) {
+    if (op.t !== "add") op.o = ++oldNo;
+    if (op.t !== "del") op.n = ++newNo;
+  }
+}
+
+// Keeps the changed lines and CONTEXT_LINES unchanged lines around each of them.
+// A longer run of unchanged lines becomes one { fold } row that says how many are hidden.
+const CONTEXT_LINES = 3;
+function foldOps(ops) {
+  const keep = new Array(ops.length).fill(false);
+  ops.forEach((op, i) => {
+    if (op.t === "same") return;
+    const from = Math.max(0, i - CONTEXT_LINES);
+    const to = Math.min(ops.length - 1, i + CONTEXT_LINES);
+    for (let k = from; k <= to; k++) keep[k] = true;
+  });
+  const out = [];
+  let hidden = 0;
+  ops.forEach((op, i) => {
+    if (keep[i]) {
+      if (hidden) { out.push({ fold: hidden }); hidden = 0; }
+      out.push(op);
+    } else {
+      hidden++;
+    }
+  });
+  if (hidden) out.push({ fold: hidden });
+  return out;
 }
 
 // ---------- diff ----------
@@ -776,7 +855,7 @@ function renderVersions() {
   $("versionList").replaceChildren(...rows.map(({ v, i }) => h("li", { class: i === versionCursor ? "version current" : "version" },
     h("div", {},
       h("div", { class: "version-label" }, v.label),
-      h("div", { class: "muted small" }, `${timeText(v.at)}${i === versionCursor ? " · current" : ""}`)),
+      h("div", { class: "muted small" }, `${timeText(v.at)}${i === versionCursor ? ", current" : ""}`)),
     i === versionCursor
       ? h("span", { class: "tag" }, "Now")
       : h("button", {
@@ -796,6 +875,17 @@ function updateHistoryButtons() {
   $("undoBtn").disabled = versionCursor <= 0 && !manualTimer;
   $("redoBtn").disabled = versionCursor >= versions.length - 1;
   $("historyBtn").title = `History (${versions.length} versions)`;
+  renderStatusBar();
+}
+
+// The bottom bar on wide screens: provider, model, and the file and version counts.
+function renderStatusBar() {
+  const cfg = configFor(currentSession());
+  $("sbProvider").textContent = PROVIDERS[cfg.provider].label;
+  $("sbModel").textContent = cfg.model || "No model chosen";
+  $("sbFiles").textContent = plural(sortedPaths().length, "file");
+  $("sbVersions").textContent = plural(versions.length, "version");
+  $("sbVersion").textContent = `Kodra ${VERSION}`;
 }
 
 // ---------- copy and notices ----------
@@ -1311,6 +1401,8 @@ $("editor").addEventListener("input", (e) => {
   if (!selected || !(selected in project)) return;
   project[selected] = e.target.value;
   persistProject();
+  renderGutter();
+  renderEditorMeta();
   // A pause in typing becomes one checkpoint, so undo steps back over whole edits.
   if (manualTimer) clearTimeout(manualTimer);
   manualTimer = setTimeout(() => {
@@ -1319,6 +1411,7 @@ $("editor").addEventListener("input", (e) => {
   }, MANUAL_EDIT_DELAY_MS);
   updateHistoryButtons();
 });
+$("editor").addEventListener("scroll", syncGutter);
 $("find").addEventListener("input", (e) => { findQuery = e.target.value; renderFiles(); });
 $("openFolder").addEventListener("click", openFolder);
 $("attachBtn").addEventListener("click", openFolder);
