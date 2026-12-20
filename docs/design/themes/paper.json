@@ -1,0 +1,106 @@
+{
+  "_about": "Kodra 3.2 paper theme. Mirror into repo/styles.css. Check: python3 tools/contrast.py docs/design/themes/paper.json",
+  "color": {
+    "bg": "#f2f4f7",
+    "surface": "#ffffff",
+    "raised": "#e8ecf2",
+    "border": "#d7dde6",
+    "border-strong": "#b8c2d0",
+    "border-input": "#6b7688",
+    "text": "#161b22",
+    "text-muted": "#55606f",
+    "accent": "#8f5a00",
+    "on-accent": "#ffffff",
+    "accent-soft": "#f6ead2",
+    "danger": "#b3261e",
+    "success": "#1d6f45",
+    "add": "#1d6f45",
+    "add-bg": "#e2f2e8",
+    "del": "#b3261e",
+    "del-bg": "#fbe5e3"
+  },
+  "pairs": [
+    [
+      "text",
+      "bg"
+    ],
+    [
+      "text",
+      "surface"
+    ],
+    [
+      "text",
+      "raised"
+    ],
+    [
+      "text-muted",
+      "bg"
+    ],
+    [
+      "text-muted",
+      "surface"
+    ],
+    [
+      "text-muted",
+      "raised"
+    ],
+    [
+      "on-accent",
+      "accent"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "accent",
+      "surface"
+    ],
+    [
+      "accent",
+      "accent-soft"
+    ],
+    [
+      "danger",
+      "bg"
+    ],
+    [
+      "danger",
+      "surface"
+    ],
+    [
+      "success",
+      "bg"
+    ],
+    [
+      "success",
+      "surface"
+    ],
+    [
+      "add",
+      "add-bg"
+    ],
+    [
+      "del",
+      "del-bg"
+    ],
+    [
+      "text",
+      "add-bg"
+    ],
+    [
+      "text",
+      "del-bg"
+    ],
+    [
+      "border-input",
+      "bg",
+      "ui"
+    ],
+    [
+      "border-input",
+      "surface",
+      "ui"
+    ]
+  ]
+}

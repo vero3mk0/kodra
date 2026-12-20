@@ -1,0 +1,106 @@
+{
+  "_about": "Kodra 3.2 ink theme. Mirror into repo/styles.css. Check: python3 tools/contrast.py docs/design/themes/ink.json",
+  "color": {
+    "bg": "#0b1022",
+    "surface": "#111a31",
+    "raised": "#18233f",
+    "border": "#243057",
+    "border-strong": "#34426d",
+    "border-input": "#6f7fae",
+    "text": "#e8edfb",
+    "text-muted": "#a3afd0",
+    "accent": "#8db2ff",
+    "on-accent": "#0b1022",
+    "accent-soft": "#17264a",
+    "danger": "#ff8c9b",
+    "success": "#7fe0b0",
+    "add": "#7fe0b0",
+    "add-bg": "#12291f",
+    "del": "#ff9aa8",
+    "del-bg": "#2e1822"
+  },
+  "pairs": [
+    [
+      "text",
+      "bg"
+    ],
+    [
+      "text",
+      "surface"
+    ],
+    [
+      "text",
+      "raised"
+    ],
+    [
+      "text-muted",
+      "bg"
+    ],
+    [
+      "text-muted",
+      "surface"
+    ],
+    [
+      "text-muted",
+      "raised"
+    ],
+    [
+      "on-accent",
+      "accent"
+    ],
+    [
+      "accent",
+      "bg"
+    ],
+    [
+      "accent",
+      "surface"
+    ],
+    [
+      "accent",
+      "accent-soft"
+    ],
+    [
+      "danger",
+      "bg"
+    ],
+    [
+      "danger",
+      "surface"
+    ],
+    [
+      "success",
+      "bg"
+    ],
+    [
+      "success",
+      "surface"
+    ],
+    [
+      "add",
+      "add-bg"
+    ],
+    [
+      "del",
+      "del-bg"
+    ],
+    [
+      "text",
+      "add-bg"
+    ],
+    [
+      "text",
+      "del-bg"
+    ],
+    [
+      "border-input",
+      "bg",
+      "ui"
+    ],
+    [
+      "border-input",
+      "surface",
+      "ui"
+    ]
+  ]
+}
