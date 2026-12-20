@@ -5,6 +5,7 @@ No account, no payment, no server of ours. You bring your own model API key.
 
 ## What is new
 
+- **A new look (v3.2).** Graphite surfaces, one amber accent for the action you need to take, and a diff view with old and new line numbers. Unchanged lines around each change stay as context; longer runs fold away. The editor shows line numbers, and the desktop has a status bar with the provider, model and counts.
 - **Models from your key (v3.1).** Paste a key in Settings and the app loads the models that key can use, newest first. Pick one from the model name at the top of the chat, or set a default in Settings. Search the list. A typed model id always works.
 - **Undo and redo.** Buttons in the editor, or Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y also works) when you are not typing.
 - **Version history.** Every applied change and every pause in typing is a checkpoint. Open **History** and restore any of them. On a desktop folder, a restore writes the changed files back to disk.

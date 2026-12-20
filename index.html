@@ -3,33 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#151311">
-  <meta name="description" content="Kodra 3: a free agent workspace that runs in the browser or on Android. Bring your own model API key.">
-  <title>Kodra 3: agent workspace</title>
+  <meta name="theme-color" content="#0d1014">
+  <meta name="description" content="Kodra 3.2: a free agent workspace that runs in the browser or on Android. Bring your own model API key.">
+  <title>Kodra: agent workspace</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <div class="app" id="app" data-view="chat">
     <aside class="sidebar" id="sidebar" aria-label="Sessions">
       <div class="brand">
-        <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true">
           <rect class="mark-bg" x="1" y="1" width="26" height="26" rx="7"/>
           <path class="mark-fg" d="M11 8 L6 14 L11 20 M17 8 L22 14 L17 20 M15.5 7 L12.5 21" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span class="wordmark">Kodra</span>
-        <span class="version-pill">v3</span>
       </div>
-      <button id="newSession" class="btn primary block" type="button">New session</button>
-      <div class="label">Sessions</div>
+      <button id="newSession" class="btn block" type="button">New session</button>
+      <h2 class="label">Sessions</h2>
       <ul id="sessionList" class="list"></ul>
       <button id="settingsBtn" class="btn ghost block" type="button">Settings</button>
     </aside>
     <button id="scrim" class="scrim" type="button" aria-label="Close sessions"></button>
 
     <main class="workspace">
-      <section class="panel files">
+      <section class="panel files" aria-label="Files">
         <div class="panel-head">
-          <span class="label">Files</span>
+          <h2 class="label grow">Files</h2>
           <button id="openFolder" class="btn small-btn" type="button">Open folder</button>
           <input id="folderInput" type="file" webkitdirectory multiple hidden>
         </div>
@@ -38,7 +37,7 @@
         <ul id="fileTree" class="tree"></ul>
       </section>
 
-      <section class="panel editor">
+      <section class="panel editor" aria-label="Editor">
         <div class="panel-head">
           <span id="fileName" class="mono grow">Select a file</span>
           <div class="tool-row">
@@ -47,35 +46,48 @@
             <button id="copyFileBtn" class="btn small-btn" type="button">Copy file</button>
           </div>
         </div>
-        <textarea id="editor" class="mono" spellcheck="false" disabled aria-label="File content"></textarea>
+        <div class="editor-body">
+          <div id="gutter" aria-hidden="true"></div>
+          <textarea id="editor" class="mono" spellcheck="false" disabled aria-label="File content"></textarea>
+        </div>
+        <div class="panel-foot small muted"><span id="editorMeta"></span></div>
       </section>
 
-      <section class="panel agent">
+      <section class="panel agent" aria-label="Agent">
         <div class="panel-head">
           <button id="menuBtn" class="icon-btn menu-btn" type="button" aria-label="Open sessions" aria-controls="sidebar" title="Sessions"></button>
           <button id="modelTitle" class="title-btn grow" type="button" aria-haspopup="dialog">Choose model</button>
           <button id="historyBtn" class="icon-btn sm" type="button" aria-label="History" title="History"></button>
           <button id="paletteBtn" class="icon-btn sm" type="button" aria-label="Command palette" title="Command palette (Ctrl+K)"></button>
-          <select id="mode" aria-label="Mode">
-            <option value="plan">Plan</option>
-            <option value="ask">Ask</option>
-            <option value="auto">Auto</option>
-          </select>
         </div>
         <div id="messages" class="messages" aria-live="polite"></div>
         <form id="composer" class="composer">
-          <div class="pill">
+          <div class="composer-box">
             <textarea id="prompt" rows="2" placeholder="Describe a change, or ask a question" aria-label="Task"></textarea>
-            <div class="pill-row">
+            <div class="composer-bar">
               <button id="attachBtn" class="icon-btn" type="button" aria-label="Open a project folder" title="Open a project folder"></button>
-              <span id="status" class="muted small grow"></span>
-              <button id="stopBtn" class="btn ghost" type="button" disabled>Stop</button>
-              <button id="sendBtn" class="icon-btn send" type="submit" aria-label="Send"></button>
+              <select id="mode" aria-label="Mode" title="Plan: approve steps first. Ask: answer only. Auto: plan and propose changes.">
+                <option value="plan">Plan</option>
+                <option value="ask">Ask</option>
+                <option value="auto">Auto</option>
+              </select>
+              <span id="status" class="small muted grow"></span>
+              <button id="stopBtn" class="btn ghost small-btn" type="button" disabled>Stop</button>
+              <button id="sendBtn" class="icon-btn send" type="submit" aria-label="Send" title="Send (Enter)"></button>
             </div>
           </div>
         </form>
       </section>
     </main>
+
+    <footer class="statusbar" aria-label="Status">
+      <span class="sb-item" id="sbProvider"></span>
+      <span class="sb-item" id="sbModel"></span>
+      <span class="sb-grow" aria-hidden="true"></span>
+      <span class="sb-item" id="sbFiles"></span>
+      <span class="sb-item" id="sbVersions"></span>
+      <span class="sb-item" id="sbVersion"></span>
+    </footer>
 
     <nav class="tabs" aria-label="Views">
       <button type="button" data-view="chat" aria-pressed="true">Chat</button>
@@ -131,33 +143,46 @@
     </div>
   </dialog>
 
-  <dialog id="settings">
+  <dialog id="settings" aria-labelledby="settingsTitle">
     <form method="dialog" class="dialog-body">
-      <h2>Settings</h2>
+      <h2 id="settingsTitle">Settings</h2>
       <p class="muted small">Keys stay in this browser. Requests go straight from your device to the provider you pick. There is no account, no payment and no server of ours in between.</p>
-      <label>Theme
-        <select id="themePick"></select>
-      </label>
-      <label>Provider
-        <select id="settingsProvider"></select>
-      </label>
-      <label>API key for this provider
-        <input id="apiKey" type="password" autocomplete="off" placeholder="paste key">
-      </label>
-      <p class="muted small">Where to get it: <a id="keyLink" href="#" target="_blank" rel="noopener">provider docs</a></p>
-      <label>Default model
-        <select id="defaultModel"></select>
-      </label>
-      <label>Or type a model id (used instead of the list)
-        <input id="modelOther" type="text" spellcheck="false" placeholder="model id">
-      </label>
-      <div class="row between">
-        <p class="muted small" id="modelsNote"></p>
-        <button type="button" id="refreshSettingsModels" class="btn small-btn">Refresh list</button>
-      </div>
-      <p class="muted small" id="corsNote"></p>
-      <p class="muted small">Without a key for the selected provider the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
-      <p class="muted small" id="aboutLine"></p>
+
+      <section class="settings-group">
+        <h3 class="label">Appearance</h3>
+        <label>Theme
+          <select id="themePick"></select>
+        </label>
+      </section>
+
+      <section class="settings-group">
+        <h3 class="label">Provider and key</h3>
+        <label>Provider
+          <select id="settingsProvider"></select>
+        </label>
+        <label>API key for this provider
+          <input id="apiKey" type="password" autocomplete="off" placeholder="paste key">
+        </label>
+        <p class="muted small">Get a key from the <a id="keyLink" href="#" target="_blank" rel="noopener">provider key page</a>.</p>
+        <p class="muted small">Without a key for the selected provider the agent runs in demo mode. It makes fixed, offline changes so you can try the review flow.</p>
+      </section>
+
+      <section class="settings-group">
+        <h3 class="label">Model</h3>
+        <label>Default model
+          <select id="defaultModel"></select>
+        </label>
+        <label>Or type a model id (used instead of the list)
+          <input id="modelOther" type="text" spellcheck="false" placeholder="model id">
+        </label>
+        <div class="row between">
+          <p class="muted small" id="modelsNote"></p>
+          <button type="button" id="refreshSettingsModels" class="btn small-btn">Refresh list</button>
+        </div>
+        <p class="muted small" id="corsNote"></p>
+      </section>
+
+      <p class="muted small about" id="aboutLine"></p>
       <div class="row end">
         <button value="cancel" class="btn ghost">Cancel</button>
         <button id="saveSettings" value="ok" class="btn primary">Save</button>
